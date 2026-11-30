@@ -49,6 +49,7 @@ jobs:
           php tests/leads-domain.test.php
           php tests/lead-settings.test.php
           php tests/club-pricing.test.php
+          php tests/studio-equipment-inventory.test.php
           node tests/category-refine.test.cjs
           node tests/club-pricing-integration.cjs
           node tests/leads-integration.cjs
