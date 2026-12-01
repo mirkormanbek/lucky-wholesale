@@ -18,7 +18,16 @@ try{
  $job=warehouse_state(function(&$s)use($input){return studio_reserve($s,$input);});
  $images=[];foreach($job['files'] as $i=>$name){$file=warehouse_photo_path($name);$mime=is_file($file)?(new finfo(FILEINFO_MIME_TYPE))->file($file):'';$dims=@getimagesize($file);
   if(!in_array($mime,['image/jpeg','image/png','image/webp'],true)||!$dims||filesize($file)>12*1024*1024||$dims[0]*$dims[1]>40000000)throw new DomainException('Один из исходников недоступен или превышает лимит фото.',400);
-  $images[]=['path'=>$file,'mime'=>$mime];$job['sourceFingerprints'][]=['photoId'=>$job['sourceIds'][$i],'sha256'=>hash_file('sha256',$file)];
+  $photoId=$job['sourceIds'][$i];$angle=$job['sourceRotations'][$photoId]??0;$fingerprint=['photoId'=>$photoId,'sha256'=>hash_file('sha256',$file)];
+  if($angle){
+   // The owner turned this source in the card; the browser sent the turned copy. Check it before it replaces the original.
+   $up=['error'=>$_FILES['rotated']['error'][$photoId]??UPLOAD_ERR_NO_FILE,'tmp'=>$_FILES['rotated']['tmp_name'][$photoId]??'','size'=>$_FILES['rotated']['size'][$photoId]??0];
+   if($up['error']!==UPLOAD_ERR_OK||!is_string($up['tmp'])||!is_uploaded_file($up['tmp'])||$up['size']>12*1024*1024)throw new DomainException('Повёрнутый исходник не дошёл до сервера. Обновите карточку и повторите поворот.',400);
+   $rmime=(new finfo(FILEINFO_MIME_TYPE))->file($up['tmp']);$rdims=@getimagesize($up['tmp']);
+   if(!in_array($rmime,['image/jpeg','image/png','image/webp'],true)||!$rdims||!studio_rotation_matches((int)$dims[0],(int)$dims[1],(int)$rdims[0],(int)$rdims[1],$angle))throw new DomainException('Повёрнутый исходник не совпадает с фото карточки. Обновите карточку и повторите поворот.',400);
+   $file=$up['tmp'];$mime=$rmime;$fingerprint+=['rotation'=>$angle,'sentSha256'=>hash_file('sha256',$file)];
+  }
+  $images[]=['path'=>$file,'mime'=>$mime];$job['sourceFingerprints'][]=$fingerprint;
  }
  $fields=studio_image_fields($job);$job['imageModel']=$fields['model'];$job['imageQuality']=$fields['quality'];$job['promptSha256']=hash('sha256',$fields['prompt']);
  $stage='prepare';$requestFile=tempnam($private,'studio-request-');if(!$requestFile)throw new RuntimeException('Не удалось подготовить запрос.');$copies[]=$requestFile;@chmod($requestFile,0600);$body=fopen($requestFile,'w+b');if(!$body)throw new RuntimeException('Не удалось подготовить запрос.');$boundary='LuckyStudio'.bin2hex(random_bytes(16));studio_multipart($body,$fields,$images,$boundary);$length=fstat($body)['size'];
