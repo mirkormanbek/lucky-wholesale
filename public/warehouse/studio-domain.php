@@ -87,6 +87,9 @@ function studio_reserve(array &$s,array $input): array {
     $sourceIds=array_key_exists('sourceIds',$input)?$input['sourceIds']:$p['photos'];
     if(!is_array($sourceIds)||count($sourceIds)<1||count($sourceIds)>8||count(array_unique($sourceIds,SORT_REGULAR))!==count($sourceIds))throw new DomainException('Выберите от 1 до 8 разных исходников.',400);
     foreach($sourceIds as $sourceId)if(!is_string($sourceId)||!in_array($sourceId,$p['photos'],true))throw new DomainException('Выбранный исходник не принадлежит карточке.',403);
+    // Rotation the owner set on a source photo in the card (90° steps); the browser sends that rotated copy.
+    $rotations=$input['sourceRotations']??[];if(!is_array($rotations))throw new DomainException('Неверный поворот исходников.',400);
+    $sourceRotations=[];foreach($rotations as $photoId=>$angle){if(!is_string($photoId)||!in_array($photoId,$sourceIds,true)||!in_array($angle,[0,90,180,270],true))throw new DomainException('Неверный поворот исходников.',400);if($angle)$sourceRotations[$photoId]=$angle;}
     if(studio_is_headguard_category($p['categoryId']??''))foreach($sourceIds as $photoId)if(in_array($s['photos'][$photoId]['studio']['mode']??'', ['model','ghost','category'],true))throw new DomainException('Снимите выбор с ранее созданного портрета шлема. Для обработки используйте реальное фото товара.',400);
     $portrait=studio_headguard_portrait(['options'=>$options,'categoryId'=>$p['categoryId']??'']);
     if($portrait&&$options['view']!=='front')throw new DomainException('Новый портрет шлема поддерживает вид спереди. Выберите его перед запуском.',400);
@@ -98,7 +101,14 @@ function studio_reserve(array &$s,array $input): array {
     }
     $files=[];foreach($sourceIds as $photoId){$photo=$s['photos'][$photoId]??null;$name=$photo?($photo['original']?:$photo['processed']):null;if(!$name)throw new DomainException('Один из исходников недоступен.',409);$files[]=$name;}
     $s['products'][$id]['studioRequests'][$request]=['status'=>'pending','at'=>gmdate('c'),'comparisonTrial'=>$trial];
-    return ['id'=>$id,'requestId'=>$request,'options'=>$options,'files'=>$files,'title'=>$p['title'],'categoryId'=>$p['categoryId']??'','sourceIds'=>$sourceIds,'sourceRevision'=>$p['revision'],'fitReferenceUsed'=>false,'comparisonTrial'=>$trial];
+    return ['id'=>$id,'requestId'=>$request,'options'=>$options,'files'=>$files,'title'=>$p['title'],'categoryId'=>$p['categoryId']??'','sourceIds'=>$sourceIds,'sourceRotations'=>$sourceRotations,'sourceRevision'=>$p['revision'],'fitReferenceUsed'=>false,'comparisonTrial'=>$trial];
+}
+// A rotated source must be the original turned by the stated angle (possibly downscaled): same aspect ratio after the
+// turn, no larger than the original. Guards against a different picture being sent in place of the card's photo.
+function studio_rotation_matches(int $ow,int $oh,int $rw,int $rh,int $angle): bool {
+    if(!in_array($angle,[90,180,270],true)||$ow<1||$oh<1||$rw<1||$rh<1)return false;
+    $expected=$angle===180?$ow/$oh:$oh/$ow;
+    return abs($rw/$rh-$expected)/$expected<=0.02&&$rw*$rh<=$ow*$oh*1.01;
 }
 function studio_is_shinguard_category(string $categoryId): bool {
     return in_array($categoryId,['combat-boxing-mma-shinguards','kickboxing-shinguards','muay-thai-shinguards','karate-shinguards','football-shinguards','mma-shinguards'],true);
@@ -135,7 +145,7 @@ function studio_prompt(array $job): string {
 }
 function studio_store_result(array &$s,array $job,string $photoId,string $file,array $usage=[]): void {
     $id=$job['id'];if(!isset($s['products'][$id]))throw new DomainException('Карточка удалена во время обработки.',409);
-    $s['photos'][$photoId]=['owner'=>$s['products'][$id]['owner']??WAREHOUSE_OWNER,'name'=>'studio.png','original'=>null,'processed'=>$file,'approved'=>false,'studio'=>['mode'=>$job['options']['mode'],'presetLabel'=>$job['options']['mode']==='category'?(studio_category_preset($job['categoryId']??'')['label']??''):null,'view'=>$job['options']['view'],'model'=>$job['options']['model'],'pipelineVersion'=>studio_headguard_portrait($job)?'headguard-simple-v1':'standard','imageModel'=>$job['imageModel']??'gpt-image-1.5','quality'=>$job['imageQuality']??'medium','comparisonTrial'=>($job['comparisonTrial']??false)===true,'promptSha256'=>$job['promptSha256']??null,'sourceFingerprints'=>$job['sourceFingerprints']??[],'promptVersion'=>studio_headguard_portrait($job)?'headguard-source-v3':null,'manualReviewRequired'=>studio_headguard_portrait($job),'integrityReview'=>$job['integrityReview']??null,'sourceInventory'=>$job['sourceInventory']??null,'fitReferenceUsed'=>!empty($job['fitReferenceUsed']),'outputSize'=>'1024x1536','sourceCount'=>count($job['sourceIds']),'sourceRevision'=>$job['sourceRevision'],'createdAt'=>gmdate('c'),'usage'=>$usage]];
+    $s['photos'][$photoId]=['owner'=>$s['products'][$id]['owner']??WAREHOUSE_OWNER,'name'=>'studio.png','original'=>null,'processed'=>$file,'approved'=>false,'studio'=>['mode'=>$job['options']['mode'],'presetLabel'=>$job['options']['mode']==='category'?(studio_category_preset($job['categoryId']??'')['label']??''):null,'view'=>$job['options']['view'],'model'=>$job['options']['model'],'pipelineVersion'=>studio_headguard_portrait($job)?'headguard-simple-v1':'standard','imageModel'=>$job['imageModel']??'gpt-image-1.5','quality'=>$job['imageQuality']??'medium','comparisonTrial'=>($job['comparisonTrial']??false)===true,'promptSha256'=>$job['promptSha256']??null,'sourceFingerprints'=>$job['sourceFingerprints']??[],'sourceRotations'=>$job['sourceRotations']??[],'promptVersion'=>studio_headguard_portrait($job)?'headguard-source-v3':null,'manualReviewRequired'=>studio_headguard_portrait($job),'integrityReview'=>$job['integrityReview']??null,'sourceInventory'=>$job['sourceInventory']??null,'fitReferenceUsed'=>!empty($job['fitReferenceUsed']),'outputSize'=>'1024x1536','sourceCount'=>count($job['sourceIds']),'sourceRevision'=>$job['sourceRevision'],'createdAt'=>gmdate('c'),'usage'=>$usage]];
     $s['products'][$id]['studioResults'][]=$photoId;$s['products'][$id]['studioRequests'][$job['requestId']]['status']='complete';$s['products'][$id]['revision']++;$s['products'][$id]['updatedAt']=gmdate('c');
 }
 function studio_decide(array &$s,array $input): array {
