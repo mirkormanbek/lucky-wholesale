@@ -173,6 +173,16 @@ function studio_multipart($stream,array $fields,array $images,string $boundary):
     fwrite($stream,"--$boundary--\r\n");rewind($stream);
 }
 
+// Which field the provider rejected: only its machine-readable code, type and parameter name, each limited to a short
+// identifier. The provider's free-text message never reaches the client.
+function studio_provider_detail($body,int $status): array {
+    $error=is_string($body)?(json_decode($body,true)['error']??null):null;$clean=fn($v)=>is_string($v)&&preg_match('/^[A-Za-z0-9_.\[\]-]{1,60}$/D',$v)?$v:null;
+    return ['http'=>$status,'code'=>$clean($error['code']??null),'type'=>$clean($error['type']??null),'param'=>$clean($error['param']??null)];
+}
+function studio_provider_note(array $d): string {
+    $parts=[];if($d['code'])$parts[]='код '.$d['code'];if($d['param'])$parts[]='параметр '.$d['param'];if(!$d['code']&&$d['type'])$parts[]='тип '.$d['type'];if($d['http'])$parts[]='HTTP '.$d['http'];
+    return $parts?' Ответ OpenAI: '.implode(', ',$parts).'.':'';
+}
 // Only fixed diagnostic labels leave this process. Never expose provider bodies or credentials.
 function studio_failure(string $stage,int $status,int $curlError,$providerCode): array {
     $reason=$stage;
