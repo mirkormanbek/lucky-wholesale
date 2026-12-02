@@ -51,6 +51,7 @@ jobs:
           php tests/club-pricing.test.php
           php tests/studio-equipment-inventory.test.php
           php tests/studio-source-rotation.test.php
+          php tests/studio-failure.test.php
           node tests/category-refine.test.cjs
           node tests/club-pricing-integration.cjs
           node tests/leads-integration.cjs

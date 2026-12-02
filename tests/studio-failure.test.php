@@ -13,4 +13,9 @@ foreach($cases as [$stage,$status,$curl,$raw,$expected]){
  $result=studio_failure($stage,$status,$curl,$raw);
  if($result['reason']!==$expected||!$result['message']||strpos($result['message'],'secret')!==false)throw new RuntimeException('Unexpected diagnostic: '.$expected);
 }
-echo "PASS Studio diagnostics: preflight, timeout, authorization, quota, rate limit, input, moderation, decode and save\n";
+$d=studio_provider_detail('{"error":{"message":"Invalid value: secret prompt text","type":"invalid_request_error","param":"background","code":"invalid_value"}}',400);
+if($d!==['http'=>400,'code'=>'invalid_value','type'=>'invalid_request_error','param'=>'background'])throw new RuntimeException('Provider detail');
+if(strpos(studio_provider_note($d),'параметр background')===false||strpos(studio_provider_note($d),'secret')!==false)throw new RuntimeException('Provider note');
+$odd=studio_provider_detail('{"error":{"code":"<script>alert(1)</script>","param":"a b"}}',400);if($odd['code']!==null||$odd['param']!==null)throw new RuntimeException('Unsafe provider fields');
+if(studio_provider_detail('not json',400)!==['http'=>400,'code'=>null,'type'=>null,'param'=>null])throw new RuntimeException('Non-JSON body');
+echo "PASS Studio diagnostics: preflight, timeout, authorization, quota, rate limit, input, moderation, decode and save; provider code/param only, no free text\n";

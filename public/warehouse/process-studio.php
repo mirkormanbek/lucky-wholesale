@@ -8,7 +8,7 @@ if(($_SERVER['REQUEST_METHOD']??'')!=='POST')warehouse_json(['error'=>'Нуже�
 if(($_SERVER['HTTP_X_REQUESTED_WITH']??'')!=='LuckyWarehouse'||($_SERVER['HTTP_SEC_FETCH_SITE']??'')==='cross-site')warehouse_json(['error'=>'Недопустимый запрос.'],403);
 $raw=isset($_POST['payload'])&&is_string($_POST['payload'])?$_POST['payload']:(string)file_get_contents('php://input');$input=strlen($raw)<=16384?json_decode($raw,true):null;
 if(!is_array($input))warehouse_json(['error'=>'Неверные данные.'],400);
-$reference=bin2hex(random_bytes(6));$stage='setup';$status=0;$curlError=0;$providerCode=null;
+$reference=bin2hex(random_bytes(6));$stage='setup';$status=0;$curlError=0;$providerCode=null;$providerDetail=null;
 $lock=null;$job=null;$copies=[];$savedFile=null;$committed=false;$body=null;
 try{
  if(!function_exists('curl_init')||!function_exists('finfo_open'))throw new RuntimeException('На сервере нужны cURL и Fileinfo.');
@@ -35,7 +35,7 @@ try{
  $response=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_HTTP_CODE);$curlError=curl_errno($curl);curl_close($curl);
  if($response===false||$status<200||$status>=300){
   $failure=is_string($response)?json_decode($response,true):null;
-  $providerCode=$failure['error']['code']??null;
+  $providerCode=$failure['error']['code']??null;$providerDetail=studio_provider_detail($response,$status);
   throw new RuntimeException('Images API call failed');
  }
  $stage='decode';
@@ -53,8 +53,9 @@ try{
  if($e instanceof DomainException){$result=['error'=>$e->getMessage()];}
  else{
   $failure=studio_failure($stage,$status,$curlError,$providerCode);
-  $result=['error'=>$failure['message'].' Исходники сохранены.','reason'=>$failure['reason'],'reference'=>$reference];
-  error_log(sprintf('Lucky Studio failure ref=%s stage=%s reason=%s http=%d curl=%d',$reference,$stage,$failure['reason'],$status,$curlError));
+  $note=$providerDetail?studio_provider_note($providerDetail):'';
+  $result=['error'=>$failure['message'].$note.' Исходники сохранены.','reason'=>$failure['reason'],'reference'=>$reference]+($providerDetail?['provider'=>$providerDetail]:[]);
+  error_log(sprintf('Lucky Studio failure ref=%s stage=%s reason=%s http=%d curl=%d code=%s param=%s type=%s',$reference,$stage,$failure['reason'],$status,$curlError,$providerDetail['code']??'-',$providerDetail['param']??'-',$providerDetail['type']??'-'));
  }
 }finally{
  unset($key);
