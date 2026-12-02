@@ -1,3 +1,5 @@
+> **2026-12-02:** OpenAI shut down gpt-image-1.5 on 2026-12-01. Regular generation and the per-photo white-background edit now use gpt-image-2.6-sunburst, so this comparison no longer compares two models; the trial button is hidden. The text below describes the original setup.
+
 # One controlled generator trial
 
 Owner-only trial in the existing headguard portrait UI. The regular generation button and every other category retain gpt-image-1.5.
