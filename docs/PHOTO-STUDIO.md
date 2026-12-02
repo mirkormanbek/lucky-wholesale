@@ -2,7 +2,7 @@
 
 Owner-only photo studio uses all 1–8 images from a single saved product as references for one output. Modes: white background, ghost mannequin, fictional adult model. Front/rear/side/three-quarter view and optional instructions are supported. Rear/side requires explicit confirmation that reference photos show the requested view.
 
-Generation uses the existing private OpenAI key, gpt-image-1.5, high input fidelity, medium quality, 1024×1536 portrait, n=1. The browser shows a planning estimate, not a price guarantee or spending cap. Every run requires confirmation; no automatic retries. A generated example from another tool does not guarantee identical API output. A consistent face across separate generations is not guaranteed.
+Generation uses the existing private OpenAI key, gpt-image-2.6-sunburst (since 2026-12-02: OpenAI shut down gpt-image-1.5 on 2026-12-01; the newer model does not accept input_fidelity), medium quality, 1024×1536 portrait, n=1. The browser shows a planning estimate, not a price guarantee or spending cap. Every run requires confirmation; no automatic retries. A generated example from another tool does not guarantee identical API output. A consistent face across separate generations is not guaranteed.
 
 Results persist privately in studioResults and are not added to the current gallery automatically. Owner can preview full size, replace the gallery, append (maximum eight), or discard. A replacement deletes unreferenced old photos only after state commit. Create all desired variants before replacing originals. Accepted changes to published products return to review; publication is a separate existing action. Managers cannot generate or accept studio variants. Pending results are included in trash cleanup and remain private.
 

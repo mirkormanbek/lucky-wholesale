@@ -67,8 +67,9 @@ PROMPT
 
 function studio_image_fields(array $job): array {
  $trial=($job['comparisonTrial']??false)===true;
- $fields=['model'=>$trial?'gpt-image-2.6-sunburst':'gpt-image-1.5','prompt'=>studio_prompt($job),'quality'=>'medium','size'=>'1024x1536','background'=>'opaque','output_format'=>'png','n'=>'1'];
- if(!$trial)$fields['input_fidelity']='high';
+ // gpt-image-1.5 was shut down by OpenAI on 2026-12-01; Sunburst is its replacement for precise edits.
+ // Newer models reject input_fidelity, so it is no longer sent.
+ $fields=['model'=>'gpt-image-2.6-sunburst','prompt'=>studio_prompt($job),'quality'=>'medium','size'=>'1024x1536','background'=>'opaque','output_format'=>'png','n'=>'1'];
  return $fields;
 }
 function studio_reserve(array &$s,array $input): array {
@@ -145,7 +146,7 @@ function studio_prompt(array $job): string {
 }
 function studio_store_result(array &$s,array $job,string $photoId,string $file,array $usage=[]): void {
     $id=$job['id'];if(!isset($s['products'][$id]))throw new DomainException('Карточка удалена во время обработки.',409);
-    $s['photos'][$photoId]=['owner'=>$s['products'][$id]['owner']??WAREHOUSE_OWNER,'name'=>'studio.png','original'=>null,'processed'=>$file,'approved'=>false,'studio'=>['mode'=>$job['options']['mode'],'presetLabel'=>$job['options']['mode']==='category'?(studio_category_preset($job['categoryId']??'')['label']??''):null,'view'=>$job['options']['view'],'model'=>$job['options']['model'],'pipelineVersion'=>studio_headguard_portrait($job)?'headguard-simple-v1':'standard','imageModel'=>$job['imageModel']??'gpt-image-1.5','quality'=>$job['imageQuality']??'medium','comparisonTrial'=>($job['comparisonTrial']??false)===true,'promptSha256'=>$job['promptSha256']??null,'sourceFingerprints'=>$job['sourceFingerprints']??[],'sourceRotations'=>$job['sourceRotations']??[],'promptVersion'=>studio_headguard_portrait($job)?'headguard-source-v3':null,'manualReviewRequired'=>studio_headguard_portrait($job),'integrityReview'=>$job['integrityReview']??null,'sourceInventory'=>$job['sourceInventory']??null,'fitReferenceUsed'=>!empty($job['fitReferenceUsed']),'outputSize'=>'1024x1536','sourceCount'=>count($job['sourceIds']),'sourceRevision'=>$job['sourceRevision'],'createdAt'=>gmdate('c'),'usage'=>$usage]];
+    $s['photos'][$photoId]=['owner'=>$s['products'][$id]['owner']??WAREHOUSE_OWNER,'name'=>'studio.png','original'=>null,'processed'=>$file,'approved'=>false,'studio'=>['mode'=>$job['options']['mode'],'presetLabel'=>$job['options']['mode']==='category'?(studio_category_preset($job['categoryId']??'')['label']??''):null,'view'=>$job['options']['view'],'model'=>$job['options']['model'],'pipelineVersion'=>studio_headguard_portrait($job)?'headguard-simple-v1':'standard','imageModel'=>$job['imageModel']??'gpt-image-2.6-sunburst','quality'=>$job['imageQuality']??'medium','comparisonTrial'=>($job['comparisonTrial']??false)===true,'promptSha256'=>$job['promptSha256']??null,'sourceFingerprints'=>$job['sourceFingerprints']??[],'sourceRotations'=>$job['sourceRotations']??[],'promptVersion'=>studio_headguard_portrait($job)?'headguard-source-v3':null,'manualReviewRequired'=>studio_headguard_portrait($job),'integrityReview'=>$job['integrityReview']??null,'sourceInventory'=>$job['sourceInventory']??null,'fitReferenceUsed'=>!empty($job['fitReferenceUsed']),'outputSize'=>'1024x1536','sourceCount'=>count($job['sourceIds']),'sourceRevision'=>$job['sourceRevision'],'createdAt'=>gmdate('c'),'usage'=>$usage]];
     $s['products'][$id]['studioResults'][]=$photoId;$s['products'][$id]['studioRequests'][$job['requestId']]['status']='complete';$s['products'][$id]['revision']++;$s['products'][$id]['updatedAt']=gmdate('c');
 }
 function studio_decide(array &$s,array $input): array {
