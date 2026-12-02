@@ -53,6 +53,7 @@ jobs:
           php tests/studio-source-rotation.test.php
           php tests/studio-failure.test.php
           php tests/studio-headguard-face.test.php
+          php tests/studio-plain-stays-plain.test.php
           node tests/category-refine.test.cjs
           node tests/club-pricing-integration.cjs
           node tests/leads-integration.cjs
