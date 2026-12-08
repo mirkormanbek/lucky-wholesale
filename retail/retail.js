@@ -1,0 +1,112 @@
+// Retail storefront: cart, WhatsApp order text, no-WhatsApp request form, currency, catalog filters, UTM and Metrika.
+// Prices come finished from the server (bootstrap JSON); nothing here computes prices from a base.
+const $=id=>document.getElementById(id);
+const boot=JSON.parse($('retailBootstrap').textContent);
+const products=boot.products;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
+let currency=boot.currency==='RUB'?'RUB':'KZT';
+let cart=store.get('lucky-retail-cart',[]).filter(l=>products[l.id]&&products[l.id].p&&Number.isInteger(l.qty)&&l.qty>0);
+const money=v=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(v)+' '+(currency==='RUB'?'₽':'₸');
+const price=id=>products[id]?.p?.[currency]??null;
+const label=p=>p.t+(p.a?' ('+p.a+')':'');
+
+// UTM from ads and social links, kept for this visit and passed into orders.
+const utm={};try{Object.assign(utm,JSON.parse(sessionStorage.getItem('lucky-retail-utm')||'{}'));}catch{}
+try{const q=new URLSearchParams(location.search);for(const k of ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','utm_id'])if(q.has(k))utm[k]=q.get(k).slice(0,80);sessionStorage.setItem('lucky-retail-utm',JSON.stringify(utm));}catch{}
+
+// Yandex Metrika (retail counter), Do Not Track respected; goals only by name, no personal data.
+const dnt=navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true;
+if(/^[1-9][0-9]{0,11}$/.test(String(boot.metrikaId||''))&&!dnt){window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();const s=document.createElement('script');s.async=true;s.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(s);window.ym(Number(boot.metrikaId),'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:false});}
+const goal=name=>{if(window.ym&&boot.metrikaId&&!dnt)window.ym(Number(boot.metrikaId),'reachGoal',name);};
+
+function save(){store.set('lucky-retail-cart',cart);const n=cart.reduce((a,l)=>a+l.qty,0);$('cartCount').textContent=n;$('cartButton').classList.toggle('has-items',n>0);}
+function add(id,qty=1,size='',color=''){const same=cart.find(l=>l.id===id&&l.size===size&&l.color===color);if(same)same.qty=Math.min(999,same.qty+qty);else cart.push({id,qty,size,color});save();toast(`Добавлено в корзину: ${products[id].t}`);}
+function total(){return cart.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);}
+function hasKimono(){return cart.some(l=>products[l.id]?.k);}
+
+// The WhatsApp message: items, articles, options, sums; city, size and payment are agreed in the chat.
+function orderText(lines){
+ const rows=lines.map((l,i)=>{const p=products[l.id],extra=[l.size&&'размер '+l.size,l.color&&'цвет '+l.color].filter(Boolean).join(', '),v=price(l.id);return `${i+1}. ${label(p)} — ${l.qty} шт.${extra?', '+extra:''} — ${v==null?'цена по запросу':money(v*l.qty)}`;});
+ const sum=lines.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);
+ const out=['Здравствуйте! Хочу заказать:',...rows,`Итого: ${money(sum)}`];
+ if(boot.promo&&lines.some(l=>products[l.id]?.k))out.push(`Акция «${boot.promo.title}»: нашивка с именем на кимоно бесплатно`);
+ out.push('Город, размер и оплату уточним в переписке.');
+ const src=[utm.utm_source,utm.utm_campaign].filter(Boolean).join(' / ');if(src)out.push('Источник: '+src);
+ return out.join('\n');
+}
+const waLink=text=>`https://wa.me/${boot.whatsapp}?text=${encodeURIComponent(text)}`;
+
+function renderCart(){
+ const empty=cart.length===0;$('cartEmpty').hidden=!empty;$('cartBody').hidden=empty;if(empty)return;
+ const list=$('cartLines');list.replaceChildren();
+ cart.forEach((l,index)=>{const p=products[l.id],li=document.createElement('li');li.className='cart-line';
+  const img=document.createElement('img');img.src=p.i;img.alt='';img.loading='lazy';
+  const info=document.createElement('div');info.className='cart-line-info';const t=document.createElement('p');t.className='cart-line-title';t.textContent=p.t;const a=document.createElement('p');a.className='muted';a.textContent=(p.a?p.a+' · ':'')+money(price(l.id))+' / шт.';info.append(t,a);
+  const opts=document.createElement('div');opts.className='cart-line-options';
+  for(const [key,values,placeholder] of [['size',p.s,'Размер: позже'],['color',p.c,'Цвет']])if(values.length){const sel=document.createElement('select');sel.setAttribute('aria-label',key==='size'?'Размер':'Цвет');sel.append(new Option(placeholder,''));for(const v of values)sel.append(new Option(v,v));sel.value=l[key];sel.addEventListener('change',()=>{l[key]=sel.value;save();renderCart();});opts.append(sel);}
+  info.append(opts);
+  const qty=document.createElement('div');qty.className='qty';const minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Меньше');const n=document.createElement('span');n.textContent=l.qty;const plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Больше');
+  minus.addEventListener('click',()=>{if(l.qty>1)l.qty--;else cart.splice(index,1);save();renderCart();});plus.addEventListener('click',()=>{l.qty=Math.min(999,l.qty+1);save();renderCart();});qty.append(minus,n,plus);
+  const remove=document.createElement('button');remove.type='button';remove.className='icon-button';remove.textContent='×';remove.setAttribute('aria-label','Убрать '+p.t);remove.addEventListener('click',()=>{cart.splice(index,1);save();renderCart();});
+  li.append(img,info,qty,remove);list.append(li);});
+ const sum=total();$('cartTotal').textContent=money(sum);
+ const free=boot.freeDeliveryKzt,kzt=cart.reduce((a,l)=>a+(products[l.id].p?.KZT??0)*l.qty,0);
+ $('cartDelivery').textContent=kzt>=free?'Доставка по Казахстану — бесплатно.':`До бесплатной доставки по Казахстану: ${new Intl.NumberFormat('ru-RU').format(free-kzt)} ₸.`;
+ $('cartPromo').hidden=!(boot.promo&&hasKimono());if(boot.promo)$('cartPromo').textContent=`${boot.promo.title}: нашивку с именем на кимоно сделаем бесплатно.`;
+ $('whatsappOrder').href=waLink(orderText(cart));
+}
+function openCart(){renderCart();const d=$('cartDialog');if(!d.open)d.showModal();$('toast').hidden=true;}
+
+let toastTimer=0;function toast(text){$('toastText').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000);}
+
+function setCurrency(c){currency=c;document.cookie='lucky_retail_currency='+c+'; Path=/; Max-Age=31536000; SameSite=Lax';
+ document.querySelectorAll('[data-currency]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.currency===c)));
+ document.querySelectorAll('[data-price-kzt]').forEach(el=>{const v=el.dataset[c==='RUB'?'priceRub':'priceKzt'];if(v)el.textContent=money(Number(v));});
+ if($('cartDialog').open)renderCart();}
+
+// Catalog: sport chips, search, sort, show more.
+const grid=$('grid');
+if(grid){const cards=[...grid.children];let filter='',query='',limit=24;
+ const apply=()=>{const q=query.trim().toLowerCase().replaceAll('ё','е');const sort=$('sort').value;
+  const visible=cards.filter(c=>(!filter||c.dataset.cats.split(' ').includes(filter))&&(!q||c.dataset.search.replaceAll('ё','е').includes(q)));
+  const key=c=>sort==='rank'?Number(c.dataset.rank):Number(c.dataset.price||(sort==='asc'?Infinity:-1));
+  visible.sort((a,b)=>sort==='desc'?key(b)-key(a):key(a)-key(b));
+  cards.forEach(c=>c.hidden=true);visible.forEach((c,i)=>{grid.append(c);c.hidden=i>=limit;});
+  $('resultCount').textContent=`${visible.length} ${visible.length%10===1&&visible.length%100!==11?'товар':visible.length%10>=2&&visible.length%10<=4&&(visible.length%100<10||visible.length%100>=20)?'товара':'товаров'}`;
+  $('emptyResult').hidden=visible.length>0;$('showMore').hidden=visible.length<=limit;};
+ document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;limit=24;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));apply();}));
+ $('search').addEventListener('input',e=>{query=e.target.value;limit=24;apply();});$('sort').addEventListener('change',apply);
+ $('showMore').addEventListener('click',()=>{limit+=24;apply();});apply();}
+
+// Product page: optional size/color, quantity, add to cart, buy in WhatsApp.
+const page=document.querySelector('[data-product]');
+const chosen={size:'',color:''};
+document.querySelectorAll('[data-option]').forEach(group=>group.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const key=group.dataset.option,v=b.dataset[key];chosen[key]=chosen[key]===v?'':v;group.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset[key]===chosen[key])));}));
+document.querySelectorAll('[data-qty]').forEach(b=>b.addEventListener('click',()=>{const q=$('qty');q.value=Math.max(1,Math.min(999,(Number(q.value)||1)+Number(b.dataset.qty)));}));
+const pageQty=()=>Math.max(1,Math.min(999,Math.round(Number($('qty')?.value)||1)));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const id=b.dataset.add;if(!products[id]?.p)return;
+ if(b.hasAttribute('data-with-options'))add(id,pageQty(),chosen.size,chosen.color);else add(id);b.textContent='В корзине ✓';setTimeout(()=>b.textContent='В корзину',1800);});
+$('buyWhatsapp')?.addEventListener('click',e=>{const id=e.currentTarget.dataset.buy;e.currentTarget.href=waLink(orderText([{id,qty:pageQty(),size:chosen.size,color:chosen.color}]));goal('whatsapp_order');});
+
+// Product page gallery: a thumbnail tap shows that photo in the large slot.
+document.querySelector('.product-gallery')?.addEventListener('click',e=>{const img=e.target.closest('img'),main=e.currentTarget.querySelector('img');if(!img||img===main)return;const src=main.src;main.src=img.src;img.src=src;});
+$('cartButton').addEventListener('click',openCart);$('toastOpen').addEventListener('click',openCart);
+$('cartClose').addEventListener('click',()=>$('cartDialog').close());
+$('cartDialog').addEventListener('click',e=>{if(e.target===$('cartDialog')||e.target.closest('[data-close-cart]'))$('cartDialog').close();});
+$('whatsappOrder').addEventListener('click',()=>{$('whatsappOrder').href=waLink(orderText(cart));goal('whatsapp_order');});
+document.querySelectorAll('[data-currency]').forEach(b=>b.addEventListener('click',()=>setCurrency(b.dataset.currency)));
+
+// No WhatsApp: name + phone/Telegram; the server rebuilds titles and prices from its own catalog.
+const form=$('retailLeadForm');let requestId=crypto.randomUUID(),sending=false;
+form.addEventListener('input',()=>{if(!sending)requestId=crypto.randomUUID();});
+form.addEventListener('submit',async e=>{e.preventDefault();if(sending)return;const status=$('leadStatus');
+ if(!form.elements.contact.value.trim()){form.elements.contact.focus();status.hidden=false;status.className='lead-status error';status.textContent='Укажите телефон или Telegram.';return;}
+ if(!form.elements.consent.checked){status.hidden=false;status.className='lead-status error';status.textContent='Отметьте согласие на обработку данных.';return;}
+ sending=true;const button=form.querySelector('button[type=submit]');button.disabled=true;status.hidden=false;status.className='lead-status';status.textContent='Отправляем…';
+ const body={name:form.elements.name.value,contact:form.elements.contact.value,consent:true,website:form.elements.website.value,currency,items:cart.map(l=>({id:l.id,qty:l.qty,size:l.size,color:l.color})),page:location.origin+location.pathname,utm,requestId};
+ try{const r=await fetch('/retail-leads.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyRetail'},body:JSON.stringify(body)});const data=await r.json().catch(()=>null);
+  if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось отправить. Напишите нам в WhatsApp или Telegram.');
+  status.className='lead-status success';status.textContent='Заказ отправлен! Менеджер свяжется с вами в рабочее время.';goal('retail_lead_sent');cart=[];save();form.reset();requestId=crypto.randomUUID();
+ }catch(err){status.className='lead-status error';status.textContent=err.message;}finally{sending=false;button.disabled=false;}});
+
+save();if(currency!=='KZT')setCurrency(currency);

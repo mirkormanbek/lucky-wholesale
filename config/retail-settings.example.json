@@ -1,0 +1,13 @@
+{
+  "_note": "Пример без реальных цифр. Настоящий файл: ../lucky-wholesale-private/retail-settings.json (рядом с lead-settings.json, права 600, не в Git). Подробно — docs/RETAIL.md.",
+  "categoryMarkupPercent": {
+    "default": null,
+    "judo": null
+  },
+  "manualPriceKzt": {},
+  "promo": true,
+  "availability": {
+    "showInStock": true,
+    "onOrder": []
+  }
+}

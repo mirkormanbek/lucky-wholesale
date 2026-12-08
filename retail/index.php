@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/boot.php';
+header('Content-Type: text/html; charset=utf-8');header('Cache-Control: private, no-cache');header('Vary: Cookie');
+$c=rc();$data=retail_data();$currency=retail_currency();$promo=retail_promo_active();
+$byId=[];foreach($data['categories'] as $cat)$byId[$cat['id']]=$cat;
+$ancestors=function(array $ids)use($byId):array{$out=[];foreach($ids as $id){$seen=0;while(is_string($id)&&isset($byId[$id])&&$seen++<10){$out[$id]=true;$id=$byId[$id]['parentId']??null;}}return array_keys($out);};
+// Sport chips: sports under martial arts plus the other top-level groups, only those with products.
+$count=[];$cards='';
+$products=$data['products'];usort($products,fn($a,$b)=>(($a['popularity']??PHP_INT_MAX)<=>($b['popularity']??PHP_INT_MAX))?:strcmp($a['title'],$b['title']));
+foreach($products as $i=>$p){
+ $cats=$ancestors($p['categoryIds']);foreach($cats as $id)$count[$id]=($count[$id]??0)+1;
+ $badges=($promo&&$p['kimono']?'<span class="badge badge-promo">'.re($c['promo']['short']).'</span>':'').($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">Под заказ</span>':'<span class="badge badge-stock">В наличии</span>'):'');
+ $photo=$p['photos'][0]??'';$priceKzt=$p['price']['KZT']??'';
+ $cards.='<article class="product-card" data-id="'.re($p['id']).'" data-cats="'.re(implode(' ',$cats)).'" data-search="'.re(mb_strtolower($p['title'].' '.$p['brand'].' '.$p['article'].' '.implode(' ',$p['colors']))).'" data-price="'.re((string)$priceKzt).'" data-rank="'.$i.'">'
+  .'<a class="product-photo" href="'.re(retail_url($p)).'">'.($photo?'<img src="'.re($photo).'" alt="'.re($p['title']).'" loading="'.($i<8?'eager':'lazy').'">':'<span class="no-photo">Фото скоро</span>').'</a>'
+  .'<div class="product-info"><div class="badges">'.$badges.'</div><p class="product-brand">'.re($p['brand']).'</p><h3><a href="'.re(retail_url($p)).'">'.re($p['title']).'</a></h3>'
+  .'<p class="product-price" data-price-kzt="'.re((string)($p['price']['KZT']??'')).'" data-price-rub="'.re((string)($p['price']['RUB']??'')).'">'.re(retail_price_text($p['price'],$currency)).'</p>'
+  .($p['price']?'<button class="button add-to-cart" type="button" data-add="'.re($p['id']).'">В корзину</button>':'<a class="button button-light" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! Подскажите цену: '.$p['title'].($p['article']!==''?' ('.$p['article'].')':'')).'" target="_blank" rel="noopener">Узнать цену</a>')
+  .'</div></article>';
+}
+$chips='<button type="button" class="chip" data-filter="" aria-pressed="true">Все</button>';
+$groups=[];foreach($data['categories'] as $cat){$parent=$cat['parentId']??null;if(($parent==='combat'||($parent===null&&$cat['id']!=='combat'))&&!empty($count[$cat['id']]))$groups[]=$cat;}
+usort($groups,fn($a,$b)=>($count[$b['id']]<=>$count[$a['id']]));
+foreach($groups as $g)$chips.='<button type="button" class="chip" data-filter="'.re($g['id']).'" aria-pressed="false">'.re(preg_replace('~BJJ\s*/\s*~u','',$g['name'])).' <span>'.$count[$g['id']].'</span></button>';
+$hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточняйте у менеджера в WhatsApp.</p>';
+?><!doctype html><html lang="ru"><head><?=retail_head($c['title'],$c['description'],'/')?></head><body>
+<?=retail_header($currency)?>
+<main>
+<section class="hero"><div class="hero-text"><p class="kicker">Lucky Sport · Казахстан и Россия</p><h1>Экипировка для единоборств</h1><p class="hero-lead">Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Закажите в пару кликов — оформим в WhatsApp.</p><div class="hero-actions"><a class="button" href="#catalog">Смотреть каталог</a><a class="button button-light" href="https://wa.me/<?=re($c['whatsapp'])?>" target="_blank" rel="noopener">Написать в WhatsApp</a></div></div>
+<ul class="hero-facts"><li><b>Kaspi</b><span>оплата в Казахстане</span></li><li><b>от 15 000 ₸</b><span>бесплатная доставка по Казахстану</span></li><li><b>СДЭК</b><span>доставка по России</span></li><li><b>14 дней</b><span>обмен размера</span></li></ul></section>
+<section id="catalog" class="catalog"><div class="section-head"><p class="kicker">Каталог</p><h2>Выберите экипировку</h2></div><?=$hidden?>
+<div class="catalog-tools"><label class="search"><span class="visually-hidden">Поиск</span><input id="search" type="search" placeholder="Поиск: кимоно, перчатки, бренд, артикул…" autocomplete="off"></label><label class="sort"><span class="visually-hidden">Сортировка</span><select id="sort"><option value="rank">Популярные</option><option value="asc">Сначала дешевле</option><option value="desc">Сначала дороже</option></select></label></div>
+<div class="chips" role="group" aria-label="Вид спорта"><?=$chips?></div>
+<p id="resultCount" class="result-count"><?=count($products)?> товаров</p>
+<div id="grid" class="grid"><?=$cards?></div>
+<p id="emptyResult" class="notice" hidden>Ничего не нашлось. Напишите нам в WhatsApp — подберём.</p>
+<div class="more"><button id="showMore" class="button button-light" type="button" hidden>Показать ещё</button></div></section>
+<?=retail_terms()?>
+<?=retail_wholesale_banner()?>
+</main>
+<?=retail_footer()?>
+<?=retail_page_end($currency)?>
+</body></html>

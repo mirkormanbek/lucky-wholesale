@@ -1,0 +1,70 @@
+// Retail site end to end on a local copy laid out like the hosting account: opt.luckysport.kz (wholesale), httpdocs
+// (retail) and lucky-wholesale-private side by side. Telegram is a local mock; nothing leaves the machine.
+const fs=require('fs'),path=require('path'),cp=require('child_process'),http=require('http'),assert=require('assert'),crypto=require('crypto');
+const root=path.resolve(__dirname,'..'),work=path.join(root,'work','retail-test-'+Date.now()),opt=path.join(work,'opt.luckysport.kz'),site=path.join(work,'httpdocs'),priv=path.join(work,'lucky-wholesale-private');
+fs.mkdirSync(priv,{recursive:true});fs.cpSync(path.join(root,'public'),opt,{recursive:true});fs.cpSync(path.join(root,'retail'),site,{recursive:true});
+const php=process.env.PHP_BIN||'php',origin='http://127.0.0.1:4233';
+const fx=JSON.parse(fs.readFileSync(path.join(opt,'data/fx.json'))).kztPerUnit;
+const source=JSON.parse(fs.readFileSync(path.join(opt,'data/catalog.json'))).products;
+const judo=source.find(p=>p.id==='wb-451350191')||source.find(p=>(p.categoryIds||[]).includes('judo-gi'));
+const other=source.find(p=>p.id.startsWith('wb-')&&p.id!==judo.id&&(p.categoryIds||[]).includes('judo-gi'));
+const onOrder=source.find(p=>p.id.startsWith('wb-')&&![judo.id,other.id].includes(p.id));
+const now=new Date().toISOString(),gloves={id:'retail-gloves',title:'Перчатки тест',article:'RG1',categoryId:'combat-boxing-mma-gloves',additionalCategoryIds:[],currency:'KZT',price:10000,material:'',sizes:['10 oz','12 oz'],colors:['красный'],photos:[],status:'published',createdAt:now,updatedAt:now,revision:1};
+fs.writeFileSync(path.join(priv,'warehouse-state.json'),JSON.stringify({products:{'retail-gloves':gloves},photos:{},wbPrices:{[judo.id]:{status:'published',price:22000,revision:1},[other.id]:{status:'published',price:22000,revision:1},[onOrder.id]:{status:'published',price:4000,revision:1}},wbDeleted:{}}));
+const file=(name,data,mode=0o600)=>{const f=path.join(priv,name);fs.writeFileSync(f,JSON.stringify(data));fs.chmodSync(f,mode);};
+file('pricing-settings.json',{categoryMarkupPercent:{default:30,judo:45},russiaSurchargePercent:0,volumeDiscountPercent:{'10':6,'30':12}});
+const retail=(over={})=>file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:[onOrder.id]},...over});
+retail();
+fs.mkdirSync(path.join(work,'scripts'));const router=path.join(work,'scripts','router.php');
+fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}return false;`);
+let deliveries=[];const telegram=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;deliveries.push(JSON.parse(b));res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,result:{message_id:deliveries.length}}));});
+const get=async u=>{const r=await fetch(origin+u);return {status:r.status,body:await r.text()};};
+const tg='123456789:LOCAL_TEST_PLACEHOLDER_NOT_REAL';
+const order=(over={})=>({name:'ТЕСТ розница',contact:'@lucky_test',consent:true,website:'',currency:'KZT',items:[{id:judo.id,qty:2,size:'160',price:1}],page:origin+'/',utm:{utm_source:'instagram'},requestId:crypto.randomUUID(),...over});
+const post=(body,headers={})=>fetch(origin+'/retail-leads.php',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin,'X-Requested-With':'LuckyRetail',...headers},body:JSON.stringify(body)});
+const kzt=n=>n.toLocaleString('ru-RU').replace(/ /g,' ')+' ₸';
+(async()=>{await new Promise(r=>telegram.listen(4231,'127.0.0.1',r));
+const server=cp.spawn(php,['-S','127.0.0.1:4233','-t',site,router],{env:{...process.env,TELEGRAM_BOT_TOKEN:tg,TELEGRAM_CHAT_ID:'-1001234567890'},stdio:'ignore'});
+try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+'/robots.txt')).ok;}catch{}if(!ready)await new Promise(r=>setTimeout(r,100));}assert(ready,'PHP server');
+ const home=(await get('/')).body,pj=(await get('/product/'+judo.id)).body,po=(await get('/product/'+other.id)).body,pr=(await get('/product/'+onOrder.id)).body,pg=(await get('/product/warehouse-retail-gloves')).body,map=(await get('/sitemap.xml')).body;
+ // 22 000 ₸ judo: +60% → 35 200 ₸. Manual 1 000 ₸ is below the club price (22 000 × 1.45 = 31 900 ₸) → club price shown.
+ assert(pj.includes('35 200 ₸'),'judo retail price');assert(po.includes('31 900 ₸')&&!po.includes('1 000 ₸'),'manual price raised to club');
+ assert(pg.includes('15 000 ₸'),'warehouse gloves +50%');assert(pr.includes('badge-order')&&pj.includes('badge-stock'),'availability');
+ const boot=JSON.parse(home.match(/<script id="retailBootstrap" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+ assert.deepEqual(boot.products[judo.id].p,{KZT:35200,RUB:Math.round(35200/fx.RUB/10)*10});
+ for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
+ const promoOn=Date.now()<=Date.parse('2026-12-27T23:59:59+05:00');assert.equal(home.includes('promo-strip'),promoOn,'promo strip follows the end date');
+ assert(map.includes('/product/'+judo.id)&&home.includes('opt.luckysport.kz'),'sitemap and wholesale link');
+ // Telegram request from the cart: server prices, not the browser's.
+ let r=await post(order());assert.equal(r.status,200,await r.text());assert.equal(deliveries.length,1);const text=deliveries[0].text;
+ for(const v of ['РОЗНИЦА','ТЕСТ розница','Telegram @lucky_test','2 шт., размер 160',kzt(70400),'utm_source: instagram'])assert(text.includes(v),'telegram: '+v);assert(!text.includes(' 1 ₸'),'client price ignored');
+ r=await post(order({requestId:crypto.randomUUID(),contact:'+7 (700) 000-00-01'}));assert.equal(r.status,200);assert(deliveries[1].text.includes('Контакт: +77000000001'));
+ for(const bad of [{contact:'нет'},{consent:false},{items:[{id:'wb-0',qty:1}]},{items:[{id:judo.id,qty:0}]}]){r=await post(order({requestId:crypto.randomUUID(),...bad}));assert.equal(r.status,400,JSON.stringify(bad));}
+ assert.equal((await post(order({requestId:crypto.randomUUID()}),{'Origin':'https://evil.example'})).status,403);
+ assert.equal((await post(order({requestId:crypto.randomUUID(),website:'spam'}))).status,200);assert.equal(deliveries.length,2,'honeypot');
+ // Owner page in the cabinet: manual price raised to the club price is listed.
+ const report=cp.execFileSync(php,['-r',`$_SERVER['REMOTE_USER']='meiram';$_SERVER['DOCUMENT_ROOT']=${JSON.stringify(opt)};chdir(${JSON.stringify(path.join(opt,'warehouse'))});require 'retail-prices.php';`]).toString();
+ assert(report.includes(other.id)&&report.includes('поднята до клубной')&&report.includes('прочитан'),'cabinet report');
+ assert(cp.execFileSync(php,['-r',`$_SERVER['REMOTE_USER']='manager';$_SERVER['DOCUMENT_ROOT']=${JSON.stringify(opt)};chdir(${JSON.stringify(path.join(opt,'warehouse'))});require 'retail-prices.php';`]).toString().includes('только владельцу'),'owner only');
+ // Switches: promo off and "in stock" hidden; missing or broken file hides prices (never the base).
+ retail({promo:false,availability:{showInStock:false,onOrder:[]}});const off=(await get('/product/'+judo.id)).body;assert(!off.includes('promo-strip')&&!off.includes('badge-stock'),'switches');
+ fs.unlinkSync(path.join(priv,'retail-settings.json'));const missing=(await get('/product/'+judo.id)).body;assert(missing.includes('Цена по запросу')&&!missing.includes('35 200')&&!missing.includes('22 000'),'missing file');
+ retail();fs.chmodSync(path.join(priv,'retail-settings.json'),0o644);const broken=(await get('/product/'+judo.id)).body;assert(broken.includes('Цена по запросу')&&!broken.includes('22 000'),'broken file');retail();
+ console.log('PASS retail end to end: category markup, manual price floored to club, availability and promo switches, no base or percentages in pages, server-priced Telegram order, cabinet report, hidden prices without settings.');
+ if(process.env.RUN_BROWSER_TESTS==='1'){
+  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
+  try{const ctx=await browser.newContext({viewport:{width:360,height:800}});await ctx.route(/^https:\/\//,r=>r.abort());const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/?utm_source=vk&utm_campaign=test');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll');
+   await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});
+   await page.locator('.cart-line select').first().selectOption('160');await page.locator('.cart-line .qty button').nth(1).click();
+   const wa=decodeURIComponent((await page.locator('#whatsappOrder').getAttribute('href')).split('text=')[1]).replace(/[\u00a0\u202f]/g,' ');
+   for(const v of [judo.title,'2 шт., размер 160',kzt(70400),'Итого: '+kzt(70400),'Источник: vk / test'])assert(wa.includes(v),'whatsapp: '+v);
+   assert((await page.locator('#whatsappOrder').getAttribute('href')).startsWith('https://wa.me/77066282203?text='));
+   await page.locator('.no-whatsapp summary').click();await page.locator('[name=contact]').fill('@browser_test');await page.locator('[name=consent]').check();await page.locator('#retailLeadForm button[type=submit]').click();
+   await page.waitForSelector('.lead-status.success');assert(deliveries.at(-1).text.includes('Telegram @browser_test'));assert.equal(await page.locator('#cartCount').textContent(),'0');
+   await page.goto(origin+'/product/'+judo.id);await page.locator('[data-size="150"]').click();const buy=page.locator('#buyWhatsapp');await buy.evaluate(a=>a.addEventListener('click',e=>e.preventDefault()));await buy.click();
+   assert(decodeURIComponent((await buy.getAttribute('href')).split('text=')[1]).includes('размер 150'));assert.deepEqual(errors,[]);
+   console.log('PASS retail browser 360px: add to cart, optional size, WhatsApp text with total and UTM, no-WhatsApp form, product page buy link.');
+  }finally{await browser.close();}}
+}finally{server.kill();telegram.close();fs.rmSync(work,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;try{telegram.close();}catch{}});
