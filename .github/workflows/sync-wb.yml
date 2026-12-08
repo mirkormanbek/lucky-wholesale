@@ -273,9 +273,10 @@ jobs:
           LFTP
 
       # Retail site luckysport.kz (folder httpdocs next to opt.luckysport.kz), approved by the owner on 2026-12-08.
-      # Emergency stop: repository variable RETAIL_DEPLOY=0. Runs after the wholesale upload, which carries its shared code.
+      # Emergency stop: repository variable RETAIL_DEPLOY=stop. (Not '0': an unset variable compares equal to '0'.)
+      # Runs after the wholesale upload, which carries its shared code.
       - name: Deploy retail site to Plesk (luckysport.kz)
-        if: vars.RETAIL_DEPLOY != '0'
+        if: vars.RETAIL_DEPLOY != 'stop'
         timeout-minutes: 6
         shell: bash
         env:

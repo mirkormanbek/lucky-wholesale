@@ -38,7 +38,7 @@
 ## Выкладка
 
 Шаг «Deploy retail site to Plesk (luckysport.kz)» в `.github/workflows/sync-wb.yml` включён (одобрено владельцем 08.12.2026).
-Аварийная остановка — переменная репозитория `RETAIL_DEPLOY=0` (Settings → Secrets and variables → Actions → Variables). Он идёт после выкладки опта,
+Аварийная остановка — переменная репозитория `RETAIL_DEPLOY=stop` (Settings → Secrets and variables → Actions → Variables). Он идёт после выкладки опта,
 потому что розница использует его серверный код. Перед первой выкладкой в Plesk нужны DNS-запись luckysport.kz,
 SSL-сертификат и файл `retail-settings.json`.
 
