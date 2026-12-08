@@ -26,7 +26,7 @@ function lead_text($value,int $limit): string {
  return trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u','',$value));
 }
 function lead_phone(string $raw,string $country=''): string {
- if(!preg_match('/^[+0-9\s().-]+$/D',$raw))throw new InvalidArgumentException('Укажите телефон с кодом страны, например +7 747 780 61 82.');
+ if(!preg_match('/^[+0-9\s().-]+$/D',$raw))throw new InvalidArgumentException('Укажите телефон с кодом страны, например +7 700 123 45 67.');
  $digits=preg_replace('/\D/','',$raw);
  if(strlen($digits)===11&&$digits[0]==='8')$digits='7'.substr($digits,1);
  if(!preg_match('/^[1-9][0-9]{7,14}$/D',$digits)||($country!=='OTHER'&&$country!==''&&(strlen($digits)!==11||$digits[0]!=='7')))throw new InvalidArgumentException('Проверьте телефон и код страны. Для Казахстана и России нужен номер +7 из 11 цифр.');
