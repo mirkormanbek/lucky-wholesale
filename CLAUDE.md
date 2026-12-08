@@ -11,6 +11,11 @@
 - Основной рынок опта — **Россия** (95% покупателей кимоно на WB — из РФ), затем Казахстан. Оптовые отгрузки — со складов в Москве и Алматы; счёт клиентам из РФ выставляет юрлицо в РФ.
 - Типичный покупатель: тренер собирает заказ родителей на 5–50 кимоно (детские размеры 140–175). Ему важны цена «от», таблица размеров, обмен размера и быстрый ответ в WhatsApp/Telegram.
 
+## Розничный сайт luckysport.kz
+
+- Папка `retail/` → `httpdocs` того же хостинга; использует серверный код и каталог опта. Цены — `retail-settings.json` в закрытой папке (наценки, ручные цены, акция, наличие), подробно `docs/RETAIL.md`. Выкладка розницы — только при переменной репозитория `RETAIL_DEPLOY=1`, включать с согласия владельца.
+- Заказы: WhatsApp Business +7 706 628 22 03 (готовый текст), запасная форма → тот же Telegram с пометкой «РОЗНИЦА».
+
 ## Как работать с владельцем
 
 - Владелец — предприниматель, не разработчик. Общение на русском, простыми словами, без жаргона; шаги в панели Plesk/GitHub — пошагово.
@@ -34,7 +39,7 @@
 
 - Сборка витрины: `node scripts/build-storefront.mjs` (нужен PHP в PATH или `PHP_BIN`).
 - Локальный запуск: `php -S 127.0.0.1:4235 -t public scripts/dev-router.php`.
-- Тесты: `php tests/leads-domain.test.php`, `php tests/lead-settings.test.php`, `php tests/club-pricing.test.php`, `node tests/category-refine.test.cjs`, `node tests/club-pricing-integration.cjs`, `node tests/leads-integration.cjs` (браузер: `RUN_BROWSER_TESTS=1`).
+- Тесты: `php tests/leads-domain.test.php`, `php tests/lead-settings.test.php`, `php tests/club-pricing.test.php`, `node tests/category-refine.test.cjs`, `node tests/club-pricing-integration.cjs`, `node tests/leads-integration.cjs` (браузер: `RUN_BROWSER_TESTS=1`), `php tests/retail-pricing.test.php`, `node tests/retail-integration.cjs` (браузер: `RUN_BROWSER_TESTS=1`).
 - Условия опта (минимальный заказ, оплата, склады) — `public/site-config.php`.
 
 ## Открытые задачи (на 26.11.2026)

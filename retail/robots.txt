@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /retail-leads.php
+Sitemap: https://luckysport.kz/sitemap.xml

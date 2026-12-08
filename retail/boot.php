@@ -1,0 +1,64 @@
+<?php
+declare(strict_types=1);
+// Shared setup and layout of the retail site. The catalog, base prices and settings are read through the wholesale
+// site's server code (sibling folder opt.luckysport.kz in the same hosting account) — one catalog for both sites.
+$GLOBALS['retailConfig']=require __DIR__.'/retail-config.php';
+function retail_opt_root(): string {
+ $env=getenv('LUCKY_OPT_ROOT');if(is_string($env)&&$env!=='')return $env;
+ return dirname((string)realpath($_SERVER['DOCUMENT_ROOT']??__DIR__)).'/opt.luckysport.kz';
+}
+require_once retail_opt_root().'/retail-pricing.php';
+
+function rc(): array {return $GLOBALS['retailConfig'];}
+function re($s): string {return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+function retail_json($v): string {return json_encode($v,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);}
+function retail_data(): array {static $d=null;return $d??($d=retail_catalog(rc()['assetOrigin']));}
+function retail_promo_active(): bool {return retail_data()['promo']&&time()<=strtotime(rc()['promo']['until']);}
+function retail_currency(): string {$c=$_GET['currency']??$_COOKIE['lucky_retail_currency']??'KZT';return is_string($c)&&in_array($c,['KZT','RUB'],true)?$c:'KZT';}
+function retail_price_text(?array $price,string $c): string {return $price&&is_int($price[$c]??null)?number_format($price[$c],0,',',' ').' '.($c==='RUB'?'₽':'₸'):'Цена по запросу';}
+function retail_url(array $p): string {return '/product/'.rawurlencode($p['id']);}
+
+// Minimal product map for the cart on every page: finished retail prices only.
+function retail_bootstrap(string $currency): string {
+ $items=[];foreach(retail_data()['products'] as $p)$items[$p['id']]=['t'=>$p['title'],'a'=>$p['article'],'p'=>$p['price'],'s'=>$p['sizes'],'c'=>$p['colors'],'i'=>$p['photos'][0]??'','k'=>$p['kimono'],'o'=>$p['onOrder']];
+ $c=rc();return '<script id="retailBootstrap" type="application/json">'.retail_json(['products'=>$items,'currency'=>$currency,'promo'=>retail_promo_active()?['title'=>$c['promo']['title']]:null,'whatsapp'=>$c['whatsapp'],'freeDeliveryKzt'=>$c['freeDeliveryKzt'],'metrikaId'=>$c['metrikaId']]).'</script>';
+}
+
+function retail_head(string $title,string $description,string $path,string $image=''): string {
+ $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=1">';
+}
+
+function retail_header(string $currency): string {
+ $c=rc();$promo=retail_promo_active()?'<div class="promo-strip"><strong>'.re($c['promo']['title']).'</strong><span>'.re($c['promo']['text']).'</span></div>':'';
+ $cur='';foreach(['KZT'=>'₸','RUB'=>'₽'] as $code=>$sign)$cur.='<button type="button" data-currency="'.$code.'" aria-pressed="'.($code===$currency?'true':'false').'">'.$sign.'</button>';
+ return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/#terms">Оплата и доставка</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
+}
+
+function retail_terms(bool $compact=false): string {
+ $c=rc();$t=$c['terms'];$promo=retail_promo_active();
+ if($compact){return '<ul class="terms-compact"><li><b>Казахстан:</b> '.re(implode('; ',$t['kz']['items'])).'</li><li><b>Россия:</b> '.re(implode('; ',$t['ru']['items'])).'</li><li>'.re($t['exchange']['items'][0]).'. '.re($t['exchange']['items'][1]).'.</li>'.($promo?'<li class="terms-promo"><b>'.re($c['promo']['title']).':</b> '.re($c['promo']['text']).'</li>':'').'</ul>';}
+ $cards='';foreach(['kz','ru','exchange','service'] as $k){$cards.='<article class="term-card"><h3>'.re($t[$k]['title']).'</h3><ul>';foreach($t[$k]['items'] as $i)$cards.='<li>'.re($i).'</li>';$cards.='</ul></article>';}
+ if($promo)$cards.='<article class="term-card term-promo"><h3>'.re($c['promo']['title']).'</h3><p>'.re($c['promo']['text']).'</p></article>';
+ return '<section id="terms" class="terms"><div class="section-head"><p class="kicker">Покупка</p><h2>Оплата, доставка и обмен</h2></div><div class="terms-grid">'.$cards.'</div></section>';
+}
+
+function retail_wholesale_banner(): string {
+ $c=rc();return '<section class="wholesale-banner"><div><p class="kicker">Для клубов, спортшкол и магазинов</p><h2>Нужно от 5 штук?</h2><p>Оптовые цены и условия — на отдельном сайте.</p></div><a class="button button-dark" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></section>';
+}
+
+function retail_footer(): string {
+ $c=rc();return '<footer class="site-footer"><div class="footer-brand"><img src="/lucky-logo.svg" alt="Lucky" width="70" height="53"><p>Экипировка для единоборств. Казахстан и Россия.</p></div><div class="footer-links"><a href="https://wa.me/'.re($c['whatsapp']).'" target="_blank" rel="noopener">WhatsApp '.re($c['whatsappDisplay']).'</a><a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">Telegram @'.re($c['telegram']).'</a><a href="'.re($c['optUrl']).'">Оптом — opt.luckysport.kz</a><a href="/privacy.php">Обработка персональных данных</a></div></footer>';
+}
+
+function retail_cart_dialog(): string {
+ return '<dialog id="cartDialog" class="cart-dialog" aria-labelledby="cartTitle"><div class="cart-head"><h2 id="cartTitle">Корзина</h2><button type="button" class="icon-button" id="cartClose" aria-label="Закрыть">×</button></div>
+<div id="cartEmpty" class="cart-empty"><p>Корзина пока пустая.</p><a class="button" href="/#catalog" data-close-cart>Перейти в каталог</a></div>
+<div id="cartBody" hidden><ul id="cartLines" class="cart-lines"></ul><div class="cart-total"><span>Итого</span><strong id="cartTotal">0 ₸</strong></div><p id="cartDelivery" class="cart-note"></p><p id="cartPromo" class="cart-note cart-promo" hidden></p>
+<a id="whatsappOrder" class="button button-whatsapp" href="#" target="_blank" rel="noopener">Оформить в WhatsApp</a><p class="cart-hint">Размер, город и оплату уточним в переписке — заполнять ничего не нужно.</p>
+'.retail_terms(true).'
+<details class="no-whatsapp"><summary>Нет WhatsApp? Оставьте контакт — напишем сами</summary><form id="retailLeadForm" class="lead-form" novalidate><label>Имя<input name="name" autocomplete="name" maxlength="100" placeholder="Как к вам обращаться"></label><label>Телефон или Telegram *<input name="contact" required maxlength="100" placeholder="+7 700 123 45 67 или @username" autocomplete="tel"></label><label class="lead-honeypot" aria-hidden="true">Сайт<input name="website" tabindex="-1" autocomplete="off"></label><label class="consent"><input type="checkbox" name="consent" required> <span>Согласен на <a href="/privacy.php" target="_blank" rel="noopener">обработку данных</a> для ответа на заказ</span></label><button class="button" type="submit">Отправить заказ</button><p id="leadStatus" class="lead-status" role="status" aria-live="polite" hidden></p></form></details></div></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
+}
+
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=1"></script>';}

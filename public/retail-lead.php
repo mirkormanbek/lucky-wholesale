@@ -1,0 +1,47 @@
+<?php
+declare(strict_types=1);
+// Retail order request from luckysport.kz for customers without WhatsApp: name + phone or Telegram and the cart.
+// Titles and prices are taken from the server's retail catalog, never from the browser. Delivered to the same
+// Telegram chat as wholesale leads, marked РОЗНИЦА, through the same reservation and rate limits.
+require_once __DIR__.'/retail-pricing.php';
+require_once __DIR__.'/lead-domain.php';
+
+function retail_money(int $value,string $currency): string {return number_format($value,0,',',' ').' '.($currency==='RUB'?'₽':'₸');}
+
+// Phone (8–15 digits) or Telegram username / t.me link.
+function retail_contact(string $raw): string {
+ $raw=trim($raw);
+ if(preg_match('~^(?:https?://)?(?:t\.me|telegram\.me)/([A-Za-z0-9_]{5,32})/?$~iD',$raw,$m)||preg_match('/^@?([A-Za-z][A-Za-z0-9_]{4,31})$/D',$raw,$m))return 'Telegram @'.$m[1];
+ if(preg_match('/^[+0-9\s().-]+$/D',$raw)){$digits=preg_replace('/\D/','',$raw);if(strlen($digits)===11&&$digits[0]==='8')$digits='7'.substr($digits,1);if(preg_match('/^[1-9][0-9]{7,14}$/D',$digits))return '+'.$digits;}
+ throw new InvalidArgumentException('Укажите телефон (например, +7 700 123 45 67) или Telegram (@username).');
+}
+
+function retail_lead_input(array $input,array $catalog): array {
+ $byId=[];foreach($catalog['products'] as $p)$byId[$p['id']]=$p;
+ $name=lead_text($input['name']??'',100);$contact=retail_contact(lead_text($input['contact']??'',100));
+ if(($input['consent']??false)!==true)throw new InvalidArgumentException('Отметьте согласие на обработку данных.');
+ $currency=in_array($input['currency']??'',['KZT','RUB'],true)?$input['currency']:'KZT';
+ $lines=[];$raw=$input['items']??[];if(!is_array($raw)||count($raw)>30)throw new InvalidArgumentException('Проверьте корзину.');
+ foreach($raw as $item){
+  if(!is_array($item)||!is_string($item['id']??null)||!isset($byId[$item['id']]))throw new InvalidArgumentException('Товар из корзины больше не продаётся. Обновите страницу.');
+  $qty=$item['qty']??1;if(!is_int($qty)||$qty<1||$qty>999)throw new InvalidArgumentException('Проверьте количество.');
+  $p=$byId[$item['id']];$lines[]=['title'=>$p['title'],'article'=>$p['article'],'qty'=>$qty,'size'=>lead_text($item['size']??'',30),'color'=>lead_text($item['color']??'',40),'price'=>$p['price'][$currency]??null,'kimono'=>$p['kimono']];
+ }
+ $page=lead_text($input['page']??'',300);$utm=[];
+ foreach(is_array($input['utm']??null)?$input['utm']:[] as $k=>$v)if(in_array($k,['utm_source','utm_medium','utm_campaign','utm_term','utm_content','utm_id'],true))$utm[$k]=lead_text($v,80);
+ $requestId=$input['requestId']??'';if(!is_string($requestId)||!preg_match('/^[a-f0-9-]{36}$/D',$requestId))throw new InvalidArgumentException('Обновите страницу и повторите отправку.');
+ return ['name'=>$name,'contact'=>$contact,'currency'=>$currency,'lines'=>$lines,'page'=>$page,'utm'=>$utm,'requestId'=>$requestId];
+}
+
+function retail_lead_message(array $p,bool $promoActive): string {
+ $out=['РОЗНИЦА — заказ с сайта luckysport.kz','Дата: '.lead_almaty_time()->format('d.m.Y H:i:s').' (Asia/Almaty, UTC+05:00)','Имя: '.($p['name']!==''?$p['name']:'Не указано'),'Контакт: '.$p['contact']];
+ if($p['lines']){$out[]='Корзина:';$total=0;$complete=true;$kimono=false;
+  foreach($p['lines'] as $i=>$l){$extra=array_filter([$l['size']!==''?'размер '.$l['size']:'',$l['color']!==''?'цвет '.$l['color']:'']);$sum=is_int($l['price'])?$l['price']*$l['qty']:null;if($sum===null)$complete=false;else $total+=$sum;$kimono=$kimono||$l['kimono'];
+   $out[]=($i+1).'. '.$l['title'].($l['article']!==''?' ('.$l['article'].')':'').' — '.$l['qty'].' шт.'.($extra?', '.implode(', ',$extra):'').' — '.($sum===null?'цена по запросу':retail_money($sum,$p['currency']));}
+  $out[]='Итого: '.retail_money($total,$p['currency']).($complete?'':' + товары с ценой по запросу');
+  if($kimono&&$promoActive)$out[]='Акция «Кимоно с именем — в подарок»: нашивка с именем на кимоно бесплатно';
+ }else $out[]='Корзина пустая — клиент просит связаться.';
+ $out[]='Город, размер, оплату и доставку уточнить в переписке.';$out[]='Страница: '.$p['page'];
+ foreach($p['utm'] as $k=>$v)$out[]=$k.': '.$v;
+ return implode("\n",$out);
+}
