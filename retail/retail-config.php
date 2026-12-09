@@ -11,13 +11,14 @@ return [
  // Retail Yandex Metrika counter (numeric ID). Empty: Metrika is off. Goals: whatsapp_order, retail_lead_sent.
  'metrikaId'=>'',
  'title'=>'Lucky Sport — экипировка для единоборств',
- 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Оплата Kaspi, бесплатная доставка по Казахстану от 15 000 ₸, СДЭК по России. Обмен размера 14 дней.',
- 'freeDeliveryKzt'=>15000,
+ 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по Казахстану и России (СДЭК). Обмен размера 14 дней.',
+ // Free delivery threshold in Kazakhstan (tenge); null — not offered for now (owner, 09.12.2026).
+ 'freeDeliveryKzt'=>null,
  // Shown until the date below; switch off earlier with "promo": false in retail-settings.json.
  'promo'=>['until'=>'2026-12-27T23:59:59+05:00','title'=>'Кимоно с именем — в подарок','text'=>'До 27 декабря именная нашивка на кимоно бесплатно при заказе кимоно.','short'=>'Нашивка с именем в подарок'],
  'terms'=>[
-  'kz'=>['title'=>'Казахстан','items'=>['Оплата через Kaspi','Бесплатная доставка от 15 000 ₸']],
-  'ru'=>['title'=>'Россия','items'=>['Оплата переводом или на счёт юрлица','Доставка СДЭК — около 2 недель']],
+  'delivery'=>['title'=>'Доставка','items'=>['По Казахстану — стоимость и срок уточним в переписке','В Россию — СДЭК, около 2 недель']],
+  'payment'=>['title'=>'Оплата','items'=>['Любым удобным способом — уточним в переписке']],
   'exchange'=>['title'=>'Обмен и гарантия','items'=>['Обмен размера в течение 14 дней — без следов носки','Брак заменим за свой счёт']],
   'service'=>['title'=>'Именная нашивка','items'=>['Нашьём имя на кимоно и пояс — уточните в заказе']],
  ],

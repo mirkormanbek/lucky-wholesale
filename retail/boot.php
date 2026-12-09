@@ -26,19 +26,19 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=1">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=2">';
 }
 
 function retail_header(string $currency): string {
  $c=rc();$promo=retail_promo_active()?'<div class="promo-strip"><strong>'.re($c['promo']['title']).'</strong><span>'.re($c['promo']['text']).'</span></div>':'';
  $cur='';foreach(['KZT'=>'₸','RUB'=>'₽'] as $code=>$sign)$cur.='<button type="button" data-currency="'.$code.'" aria-pressed="'.($code===$currency?'true':'false').'">'.$sign.'</button>';
- return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/#terms">Оплата и доставка</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
+ return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/delivery.php">Оплата и доставка</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
 }
 
 function retail_terms(bool $compact=false): string {
  $c=rc();$t=$c['terms'];$promo=retail_promo_active();
- if($compact){return '<ul class="terms-compact"><li><b>Казахстан:</b> '.re(implode('; ',$t['kz']['items'])).'</li><li><b>Россия:</b> '.re(implode('; ',$t['ru']['items'])).'</li><li>'.re($t['exchange']['items'][0]).'. '.re($t['exchange']['items'][1]).'.</li>'.($promo?'<li class="terms-promo"><b>'.re($c['promo']['title']).':</b> '.re($c['promo']['text']).'</li>':'').'</ul>';}
- $cards='';foreach(['kz','ru','exchange','service'] as $k){$cards.='<article class="term-card"><h3>'.re($t[$k]['title']).'</h3><ul>';foreach($t[$k]['items'] as $i)$cards.='<li>'.re($i).'</li>';$cards.='</ul></article>';}
+ if($compact){return '<ul class="terms-compact"><li><b>Доставка:</b> '.re(implode('; ',$t['delivery']['items'])).'</li><li><b>Оплата:</b> '.re(implode('; ',$t['payment']['items'])).'</li><li>'.re($t['exchange']['items'][0]).'. '.re($t['exchange']['items'][1]).'.</li>'.($promo?'<li class="terms-promo"><b>'.re($c['promo']['title']).':</b> '.re($c['promo']['text']).'</li>':'').'</ul>';}
+ $cards='';foreach(['delivery','payment','exchange','service'] as $k){$cards.='<article class="term-card"><h3>'.re($t[$k]['title']).'</h3><ul>';foreach($t[$k]['items'] as $i)$cards.='<li>'.re($i).'</li>';$cards.='</ul></article>';}
  if($promo)$cards.='<article class="term-card term-promo"><h3>'.re($c['promo']['title']).'</h3><p>'.re($c['promo']['text']).'</p></article>';
  return '<section id="terms" class="terms"><div class="section-head"><p class="kicker">Покупка</p><h2>Оплата, доставка и обмен</h2></div><div class="terms-grid">'.$cards.'</div></section>';
 }
@@ -61,4 +61,4 @@ function retail_cart_dialog(): string {
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=1"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=2"></script>';}

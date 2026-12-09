@@ -51,7 +51,7 @@ function renderCart(){
   li.append(img,info,qty,remove);list.append(li);});
  const sum=total();$('cartTotal').textContent=money(sum);
  const free=boot.freeDeliveryKzt,kzt=cart.reduce((a,l)=>a+(products[l.id].p?.KZT??0)*l.qty,0);
- $('cartDelivery').textContent=kzt>=free?'Доставка по Казахстану — бесплатно.':`До бесплатной доставки по Казахстану: ${new Intl.NumberFormat('ru-RU').format(free-kzt)} ₸.`;
+ $('cartDelivery').textContent=!free?'Стоимость и срок доставки уточним в переписке.':kzt>=free?'Доставка по Казахстану — бесплатно.':`До бесплатной доставки по Казахстану: ${new Intl.NumberFormat('ru-RU').format(free-kzt)} ₸.`;
  $('cartPromo').hidden=!(boot.promo&&hasKimono());if(boot.promo)$('cartPromo').textContent=`${boot.promo.title}: нашивку с именем на кимоно сделаем бесплатно.`;
  $('whatsappOrder').href=waLink(orderText(cart));
 }
@@ -76,7 +76,11 @@ if(grid){const cards=[...grid.children];let filter='',query='',limit=24;
   $('emptyResult').hidden=visible.length>0;$('showMore').hidden=visible.length<=limit;};
  document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;limit=24;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));apply();}));
  $('search').addEventListener('input',e=>{query=e.target.value;limit=24;apply();});$('sort').addEventListener('change',apply);
- $('showMore').addEventListener('click',()=>{limit+=24;apply();});apply();}
+ $('showMore').addEventListener('click',()=>{limit+=24;apply();});
+ const pick=id=>{const chip=document.querySelector(`[data-filter="${CSS.escape(id)}"]`);if(chip)chip.click();};
+ // Sport cards: filter the catalog in place and scroll to it; /?sport=<id> opens with the filter applied.
+ document.querySelectorAll('[data-sport]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();pick(a.dataset.sport);history.replaceState(null,'','/?sport='+encodeURIComponent(a.dataset.sport)+'#catalog');document.getElementById('catalog').scrollIntoView({behavior:'smooth'});}));
+ const initial=new URLSearchParams(location.search).get('sport');if(initial)pick(initial);else apply();}
 
 // Product page: optional size/color, quantity, add to cart, buy in WhatsApp.
 const page=document.querySelector('[data-product]');
