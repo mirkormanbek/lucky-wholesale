@@ -13,7 +13,7 @@ $sizes='';foreach($p['sizes'] as $s)$sizes.='<button type="button" class="chip" 
 $colors='';foreach($p['colors'] as $s)$colors.='<button type="button" class="chip" data-color="'.re($s).'" aria-pressed="false">'.re($s).'</button>';
 $schema=['@context'=>'https://schema.org','@type'=>'Product','name'=>$p['title'],'sku'=>$p['article']?:$p['id'],'brand'=>['@type'=>'Brand','name'=>$p['brand']],'description'=>$meta,'image'=>$p['photos'][0]??($c['origin'].'/clover.svg')];
 if($p['price'])$schema['offers']=['@type'=>'Offer','priceCurrency'=>'KZT','price'=>$p['price']['KZT'],'availability'=>$p['onOrder']?'https://schema.org/PreOrder':'https://schema.org/InStock','url'=>$c['origin'].retail_url($p)];
-$badges=($promo&&$p['kimono']?'<span class="badge badge-promo">'.re($c['promo']['short']).'</span>':'').($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">Под заказ</span>':'<span class="badge badge-stock">В наличии</span>'):'');
+$badges=($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">Под заказ</span>':'<span class="badge badge-stock">В наличии</span>'):'');
 ?><!doctype html><html lang="ru"><head><?=retail_head($p['title'].' — купить в Lucky Sport',$meta,retail_url($p),$p['photos'][0]??'')?><script type="application/ld+json"><?=retail_json($schema)?></script></head><body>
 <?=retail_header($currency)?>
 <main class="product-page" data-product="<?=re($p['id'])?>">
