@@ -183,7 +183,7 @@ function price_catalog(): array {
  $data=storefront_data('all');$bases=storefront_base_prices();$names=[];$parents=club_category_parents();
  foreach($data['categories'] as $cat)if(isset($cat['id']))$names[(string)$cat['id']]=(string)($cat['name']??$cat['id']);
  $products=[];foreach($data['products'] as $p){$id=(string)$p['id'];$products[$id]=['id'=>$id,'title'=>(string)($p['title']??'Товар'),'article'=>(string)($p['article']??''),'cats'=>array_values(array_map('strval',retail_categories($p))),'base'=>isset($bases[$id])?round((float)$bases[$id],2):null,
-  'source'=>price_source($id),'brand'=>(string)($p['brand']??''),'colors'=>array_values(array_filter(array_map('strval',(array)($p['colors']??[])))),'photo'=>price_photo($p)];}
+  'source'=>price_source($id),'brand'=>(string)($p['brand']??''),'colors'=>array_values(array_filter(array_map('strval',(array)($p['colors']??[])))),'photo'=>price_photo($p),'pop'=>is_numeric($p['popularityRank']??null)?(int)$p['popularityRank']:null];}
  $rates=$data['fx']['kztPerUnit']??[];$rates['KZT']=1;
  return $c=['products'=>$products,'names'=>$names,'parents'=>$parents,'rates'=>$rates,'categories'=>$data['categories']];
 }
@@ -317,7 +317,10 @@ function price_state(): array {
  $categories=[];foreach($cat['categories'] as $c)if(isset($c['id']))$categories[]=['id'=>(string)$c['id'],'name'=>(string)($c['name']??$c['id']),'parentId'=>isset($c['parentId'])?(string)$c['parentId']:null,'sort'=>(int)($c['sort']??0)];
  $files=[];$versions=[];foreach(PRICE_FILES as $w=>$n){$versions[$w]=$cur[$w]['version'];$files[$w]=$cur[$w]['raw']===null&&!$cur[$w]['error']?'missing':($cur[$w]['error']?'broken':'ok');}
  return ['form'=>$form,'versions'=>$versions,'errors'=>array_values(array_filter([$cur['opt']['error'],$cur['retail']['error'],$cur['vis']['error']])),'files'=>$files,
-  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS,'coachDefaultPercent'=>PRICE_COACH_DEFAULT_PERCENT];
+  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS,'coachDefaultPercent'=>PRICE_COACH_DEFAULT_PERCENT,
+  // For the live estimates on this owner-only page: NBK rates and the Russia surcharge (never sent to the public sites).
+  'rates'=>['RUB'=>is_numeric($cat['rates']['RUB']??null)?(float)$cat['rates']['RUB']:null,'USD'=>is_numeric($cat['rates']['USD']??null)?(float)$cat['rates']['USD']:null],
+  'surcharge'=>(function()use($cur){try{$o=price_parsed('opt',$cur['opt']['data']);return $o['state']==='ok'?(float)$o['surcharge']:0.0;}catch(Throwable $e){return 0.0;}})()];
 }
 
 function price_read_all(): array {$out=[];foreach(array_keys(PRICE_FILES) as $w)$out[$w]=price_read($w);return $out;}
