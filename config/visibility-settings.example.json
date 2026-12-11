@@ -1,0 +1,11 @@
+{
+  "_note": "Пример. Настоящий файл — lucky-wholesale-private/visibility-settings.json (права 600), правится на странице /prices/.",
+  "hidden": {
+    "opt": ["warehouse-example-id"],
+    "retail": ["wb-123456789", "warehouse-example-id"]
+  },
+  "duplicates": {
+    "wb-123456789|warehouse-example-id": {"keep": "wb", "hid": "warehouse-example-id", "at": "2026-12-11T10:00:00+00:00"}
+  },
+  "seenNew": ["wb-123456789"]
+}

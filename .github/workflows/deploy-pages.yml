@@ -28,6 +28,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # GitHub Pages has no PHP: its product list would ignore products hidden on the price page, so it is published empty.
+      - name: Remove product list from the Pages copy
+        run: node -e "const f='public/data/catalog.json',fs=require('fs');const c=JSON.parse(fs.readFileSync(f));c.products=[];fs.writeFileSync(f,JSON.stringify(c))"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:

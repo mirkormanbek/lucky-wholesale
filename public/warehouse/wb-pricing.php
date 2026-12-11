@@ -39,7 +39,9 @@ function wb_save_prices(array $items): void {
             if (($item['revision'] ?? null) !== ($old['revision'] ?? 0)) warehouse_json(['error' => 'Цена изменена на другом устройстве. Обновите список.'], 409);
             $price = $item['price'] ?? null;
             if (!is_numeric($price) || !is_finite((float)$price) || $price < 0.01 || $price > 100000000) warehouse_json(['error' => 'Укажите корректную оптовую цену.'], 400);
-            $status = !empty($item['publish']) ? 'published' : ($old['status'] ?? (isset($existing[$id]) ? 'published' : 'draft'));
+            // A new card (never priced, not in the original list) goes on the site as soon as its base price is saved
+            // (owner, 11.12.2026). Earlier drafts keep their status until published explicitly.
+            $status = !empty($item['publish']) || $old === null ? 'published' : ($old['status'] ?? (isset($existing[$id]) ? 'published' : 'draft'));
             if (($old['status'] ?? '') === 'trashed') warehouse_json(['error' => 'Сначала восстановите товар.'], 409);
             $updates[$id] = ['price' => round((float)$price, 2), 'status' => $status, 'revision' => ($old['revision'] ?? 0) + 1, 'updatedAt' => gmdate('c')];
         }
@@ -67,6 +69,8 @@ function wb_public_products(): array {
             if (!empty($s['wbDeleted'][$id])) continue;
             $own = $s['wbPrices'][$id] ?? null;
             if ($own ? $own['status'] !== 'published' : !isset($existing[$id])) continue;
+            // Category not recognised: hidden until the category mapping is fixed (listed on the owner's price page).
+            if (in_array('sports-unclassified', storefront_refined_categories($p), true)) continue;
             // Public club price from the cabinet's base price; the base itself never leaves the server.
             $base = $own && is_numeric($own['price'] ?? null) ? (float)$own['price'] : (is_numeric($p['priceFromKzt'] ?? null) ? (float)$p['priceFromKzt'] : null);
             $result[] = club_apply_refined($p, $base, $fx['kztPerUnit'] ?? []);
