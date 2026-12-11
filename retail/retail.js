@@ -114,3 +114,10 @@ form.addEventListener('submit',async e=>{e.preventDefault();if(sending)return;co
  }catch(err){status.className='lead-status error';status.textContent=err.message;}finally{sending=false;button.disabled=false;}});
 
 save();if(currency!=='KZT')setCurrency(currency);
+
+// Sports row: arrow buttons for mouse users, shown only when the row overflows.
+(()=>{const row=document.querySelector('.sports-grid'),nav=document.querySelector('.sports-nav');if(!row||!nav)return;
+ const [back,next]=nav.querySelectorAll('button');
+ const sync=()=>{const over=row.scrollWidth>row.clientWidth+4;nav.hidden=!over||matchMedia('(max-width:640px)').matches;back.disabled=row.scrollLeft<=4;next.disabled=row.scrollLeft+row.clientWidth>=row.scrollWidth-4;};
+ nav.addEventListener('click',e=>{const b=e.target.closest('[data-sports-scroll]');if(b)row.scrollBy({left:Number(b.dataset.sportsScroll)*Math.max(200,row.clientWidth*0.8)});});
+ row.addEventListener('scroll',sync,{passive:true});addEventListener('resize',sync);sync();})();

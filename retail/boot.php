@@ -26,7 +26,7 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=2">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=3">';
 }
 
 function retail_header(string $currency): string {
@@ -61,4 +61,4 @@ function retail_cart_dialog(): string {
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=2"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=3"></script>';}

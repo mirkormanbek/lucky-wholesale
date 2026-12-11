@@ -109,6 +109,10 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-preview.png')});
    const save=pg.locator('dialog button.primary');if(await save.isDisabled())await pg.check('dialog .confirm input');await save.click();await pg.waitForSelector('.okbox');
    assert.equal(readJson('pricing-settings.json').categoryMarkupPercent.judo,47,'saved from the phone');
+   // Category count opens its products (to give some of them their own markup).
+   await pg.click('[data-tab=cats]');await pg.locator('.cat',{has:pg.locator('input[aria-label="Опт Дзюдо"]')}).locator('button.count').click();await pg.waitForSelector('.card .edit');
+   assert.equal(await pg.locator('.filters select').first().inputValue(),'judo');const found=await pg.textContent('.cards > p');assert(/Найдено: [1-9]/.test(found),found);
+   await pg.locator('.filters select').first().selectOption('');
    await pg.click('[data-tab=products]');await pg.fill('.filters input',judo.article||judo.id);await pg.waitForSelector('.card .edit');
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-products.png')});
    const sel=pg.locator('.card').first().locator('select').nth(1);await sel.selectOption('price');const inp=pg.locator('.card').first().locator('.edit').nth(1).locator('input');await inp.fill('39900');await inp.press('Tab');
