@@ -82,11 +82,16 @@ h3{margin:4px 0 0}
 .dside.hiddenp{background:#f1f1ec;opacity:.75}
 .dside .title{font-weight:600}.dside .meta,.dside .now{font-size:13px;color:var(--muted)}
 .dact{display:flex;gap:8px;flex-wrap:wrap}
+.promo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.promo-grid label,.promo-code label{display:grid;gap:4px;font-size:14px}.promo-grid label span,.promo-code label span{color:var(--muted)}
+.promo-grid .check{display:flex;gap:8px;align-items:center}.promo-grid .check input{width:22px;height:22px}
+.card.promo-code{grid-template-columns:1fr 1.4fr auto;align-items:end}
 @media (max-width:640px){
  .tabs button{padding:10px 7px;font-size:14px}
  .cat{grid-template-columns:1fr 74px 74px;gap:6px;padding:6px 8px}
  .filters{grid-template-columns:1fr}
  .dpair{gap:6px}
+ .promo-grid,.card.promo-code{grid-template-columns:1fr}
  .dside{padding:6px}
  .edits{grid-template-columns:1fr}
  .edit .row{grid-template-columns:1fr 104px}

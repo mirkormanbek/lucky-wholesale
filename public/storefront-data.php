@@ -13,7 +13,14 @@ function storefront_warehouse(array $rates): array {
 // Products a site shows: 'opt' (wholesale), 'retail', or 'all' (every published product, for the owner's price page).
 function storefront_data(string $site='opt'): array {
  static $result;if($result===null)$result=storefront_data_all();
- return array_merge($result,['products'=>visibility_filter($result['products'],$site)]);
+ $products=visibility_filter($result['products'],$site);
+ if($site==='opt')$products=storefront_public_articles($products);
+ return array_merge($result,['products'=>$products]);
+}
+// Wholesale pages show a neutral code instead of the seller's internal WB article (owner, 11.12.2026):
+// "WB 451350191" for WB cards; warehouse LW- codes stay. The internal article stays in the cabinet and price page.
+function storefront_public_articles(array $products): array {
+ return array_map(function($p){if(preg_match('/^wb-([1-9][0-9]*)$/D',(string)($p['id']??''),$m))$p['article']='WB '.$m[1];return $p;},$products);
 }
 function storefront_data_all(): array {
  $raw=storefront_json(__DIR__.'/data/catalog.json');$categories=storefront_json(__DIR__.'/data/categories.json');$fx=storefront_json(__DIR__.'/data/fx.json');$rates=$fx['kztPerUnit']??[];$rates['KZT']=1;$warning=false;$all=[];

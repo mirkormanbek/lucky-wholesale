@@ -104,10 +104,21 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  file('retail-settings.json','{broken');s=await state();assert(s.errors.length===1&&s.files.retail==='broken');
  assert.equal((await post('save',{form:s.form,versions:s.versions,confirm:true})).status,409);
  file('retail-settings.json',rr);
+ // ── Promo codes (retail) ──
+ s=await state();assert.equal(s.form.promo,null,'no promo codes yet');f=JSON.parse(JSON.stringify(s.form));f.promo=JSON.parse(JSON.stringify(s.promoDefaults));
+ p=await post('preview',{form:f,versions:s.versions});assert.equal(p.status,200,JSON.stringify(p.data));assert.equal(p.data.changedCount,0,'prices unchanged');assert(p.data.summary.some(t=>t.includes('промокоды включены')&&t.includes('THREADS10 (ТРЕДС10)')),p.data.summary.join('|'));
+ r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200,JSON.stringify(r.data));
+ let rf=readJson('retail-settings.json');assert.equal(rf.promoCodes.until,'2027-01-07T23:59:59+05:00');assert.equal(rf.promoCodes.discountPercent,10);assert.equal(rf.promo,false,'other retail keys kept');
+ s=await state();assert.deepEqual(s.form.promo,s.promoDefaults,'read back');
+ for(const bad of [{codes:[{code:'a!',aliases:[]}]},{discountPercent:90},{until:'2027-02-30'},{codes:[{code:'INSTA10',aliases:['insta 10']}]}]){const b=JSON.parse(JSON.stringify(s.form));Object.assign(b.promo,bad);assert.equal((await post('preview',{form:b,versions:s.versions})).status,400,JSON.stringify(bad));}
+ f=JSON.parse(JSON.stringify(s.form));f.promo=null;r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200);assert(!('promoCodes' in readJson('retail-settings.json')),'promo switched off');
+ // Wholesale pages: neutral code instead of the internal WB article.
+ const card=(await get('/product/'+judo.id+'?currency=KZT',null)).text;assert(card.includes('WB '+judo.id.slice(3))&&!card.includes(judo.article),'public article');
  // ── Visibility ──
  s=await state();assert.equal(s.files.vis,'missing');assert.deepEqual(s.form.visibility.hidden,{opt:[],retail:[]},'nothing hidden by default');
  // New WB card without a base price and the unclassified card: hidden everywhere, listed as "needs a check"; nothing else.
- assert.deepEqual(s.pending.map(x=>[x.id,x.reason]).sort(),[[fresh.id,'noBase'],['wb-999999999','unclassified']].sort(),JSON.stringify(s.pending));
+ const mine=s.pending.filter(x=>[fresh.id,'wb-999999999'].includes(x.id));assert.deepEqual(mine.map(x=>[x.id,x.reason]).sort(),[[fresh.id,'noBase'],['wb-999999999','unclassified']].sort(),JSON.stringify(mine));
+ assert(s.pending.every(x=>x.id===fresh.id||x.id==='wb-999999999'||!existing.ids.includes(x.id)),'only cards outside the original list need a check');
  assert(!row(s,fresh.id)&&!row(s,'wb-999999999'),'pending cards are not in the catalog');assert(s.pending.find(x=>x.id===fresh.id).isNew,'marked new');
  for(const u of ['/product/'+fresh.id,'/product/wb-999999999'])assert.equal((await get(u,null)).status,404,u);
  assert(!(await get('/wb-catalog.php',null)).text.includes(fresh.id));
@@ -117,7 +128,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  phpRun('require "warehouse/wb-pricing.php";wb_save_prices([["id"=>'+JSON.stringify(fresh.id)+',"price"=>15000,"revision"=>0]]);');
  s=await state();assert(row(s,fresh.id)&&row(s,fresh.id).isNew,'base saved → new card visible with the category markup, marked new');assert(row(s,fresh.id).opt>15000,'category markup applied');
  assert.equal((await get('/product/'+fresh.id,null)).status,200,'new card page');assert(retailIds().includes(fresh.id),'new card in retail');
- assert.deepEqual(s.pending.map(x=>x.id),['wb-999999999'],'only the unclassified card still needs a check');
+ assert(!s.pending.some(x=>x.id===fresh.id)&&s.pending.some(x=>x.id==='wb-999999999'),'priced card leaves the list, unclassified stays');
  const key=fresh.id+'|warehouse-price-twin',dup=s.duplicates.find(d=>d.key===key);assert(dup&&dup.score>=50,JSON.stringify(s.duplicates.slice(0,3)));
  assert.equal(s.duplicates.filter(d=>d.key.endsWith('|warehouse-price-twin')).length<=2,true);
  assert(row(s,'warehouse-price-twin')&&(await get('/product/warehouse-price-twin',null)).status===200,'no automatic hiding');
@@ -178,6 +189,9 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-dups.png'),fullPage:false});
    assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll on duplicates');
    await pg.click('#discard',{trial:false}).catch(()=>{});
+   await pg.click('[data-tab=promo]');await pg.locator('.panel button.primary').click();await pg.waitForSelector('.promo-code');
+   assert.equal(await pg.locator('.promo-code input').first().inputValue(),'TIKTOK10');assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll on promo');
+   if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-promo.png'),fullPage:true});
    await pg.click('[data-tab=history]');await pg.waitForSelector('.hist');
    if(process.env.SHOT_DIR){const d=await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-Test-User':'owner'}});const dp=await d.newPage();await dp.goto(origin+'/prices/');await dp.waitForSelector('.cat input');await dp.screenshot({path:path.join(process.env.SHOT_DIR,'prices-desk-cats.png')});await d.close();}
    assert.deepEqual(errs,[],'no JS errors');

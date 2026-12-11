@@ -70,11 +70,26 @@ main{display:block}
 .more{display:flex;justify-content:center;margin-top:18px}
 .notice{padding:14px 16px;border-radius:14px;background:#fff7dd;color:#6b5210}
 
-.terms-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.terms-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .term-card{padding:20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
 .term-card h3{margin:0 0 10px;font-size:18px}
 .term-card ul{margin:0;padding-left:18px;color:var(--muted)}.term-card li{margin:4px 0}
-.term-promo{grid-column:1/-1;background:var(--ink);color:#fff;border-color:var(--ink)}.term-promo h3{color:var(--lime)}.term-promo p{margin:0;color:#d9dcdf}
+.term-card ul.term-rows{padding:0;list-style:none}
+.term-rows li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);margin:0}
+.term-rows li:first-child{border-top:0;padding-top:0}
+.term-rows span{color:var(--ink);font-weight:600}.term-rows b{font-weight:500;color:var(--muted);text-align:right}
+.term-payment .term-rows li,.term-exchange .term-rows li{flex-direction:column;gap:2px}.term-payment .term-rows b,.term-exchange .term-rows b{text-align:left}
+.promo-box{margin:10px 0;padding:12px 14px;border:1px dashed var(--lime-dark);border-radius:14px;background:#fbfdf3}
+.promo-form label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.promo-row{display:flex;gap:8px}.promo-row input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;font:inherit;text-transform:uppercase}
+.button-small{min-height:44px;padding:0 16px}
+.promo-choice{display:grid;gap:8px}.promo-applied{margin:0;font-weight:700}
+.promo-option{display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font-weight:600}
+.promo-option input{width:20px;height:20px;accent-color:var(--ink)}
+.text-button{justify-self:start;padding:0;border:0;background:none;color:var(--muted);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer}
+.promo-status{margin:6px 0 0;font-size:14px}.promo-status.error{color:#b42318}
+.cart-discount{margin:4px 0;font-size:14px;font-weight:600;color:var(--lime-dark)}
+.small{font-size:13px}.promo-choice .small{margin:0}
 .terms-compact{margin:14px 0 0;padding:14px 16px;border-radius:14px;background:#f1f1ec;list-style:none;font-size:13px;color:var(--muted)}
 .terms-compact li{margin:3px 0}.terms-compact b{color:var(--ink)}.terms-promo{color:var(--ink)}
 
@@ -165,3 +180,22 @@ main{display:block}
 .terms-teaser h2{margin:0 0 4px;font-size:22px}.terms-teaser p{margin:0;color:var(--muted)}
 .button-whatsapp-inline{background:var(--wa);color:#fff}.button-whatsapp-inline:hover{background:#1c9a51}
 @media(max-width:640px){.sports-grid{margin:0 -16px;padding:0 16px 6px;scroll-padding:0 16px}.sports-grid .sport-card{flex:0 0 150px;min-height:112px}.terms-teaser{flex-direction:column;align-items:flex-start;margin:20px 16px 0}}
+
+/* Links page /link */
+
+.linkpage{min-height:100vh;background:var(--bg)}
+.links{max-width:480px;margin:0 auto;padding:36px 16px 48px;display:flex;flex-direction:column;align-items:stretch;text-align:center}
+.links-logo{align-self:center;width:120px;height:auto;margin-bottom:12px}
+.links h1{margin:0;font-size:24px;line-height:1.2}
+.links-sub{margin:6px 0 22px;color:var(--muted);font-size:16px;font-weight:600}
+.links h2{margin:26px 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.links-list,.links-market{display:grid;gap:12px}
+.link-button{display:flex;align-items:center;justify-content:center;min-height:58px;padding:12px 20px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:17px;font-weight:700;text-decoration:none;line-height:1.25;transition:transform .12s}
+.link-button:hover{transform:translateY(-1px)}
+.link-whatsapp{background:var(--wa);border-color:var(--wa);color:#fff}
+.link-main{background:var(--lime);border-color:var(--lime)}
+.link-promo{background:var(--ink);border-color:var(--ink);color:var(--lime)}
+.links-market{grid-template-columns:repeat(3,minmax(0,1fr))}.link-market{min-height:50px;padding:10px;font-size:15px}
+.links-social{display:flex;justify-content:center;gap:14px;margin-top:26px}
+.link-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--ink);color:#fff}
+.link-icon:hover{background:var(--lime);color:var(--ink)}

@@ -46,6 +46,7 @@ function changes(){
   for(const k of new Set([...Object.keys(a.products),...Object.keys(b.products)]))if(JSON.stringify(a.products[k]||null)!==JSON.stringify(b.products[k]||null))n++;
   if(side==='opt')for(const k of Object.keys(b.tiers))if(a.tiers[k]!==b.tiers[k])n++;}
  const va=orig.visibility,vb=draft.visibility,diff=(x,y)=>{let d=0;for(const k of new Set([...Object.keys(x),...Object.keys(y)]))if(JSON.stringify(x[k]||null)!==JSON.stringify(y[k]||null))d++;return d;};
+ if(JSON.stringify(orig.promo||null)!==JSON.stringify(draft.promo||null))n++;
  return n+diff(va.hidden.opt,vb.hidden.opt)+diff(va.hidden.retail,vb.hidden.retail)+diff(va.duplicates,vb.duplicates)+diff(va.seenNew,vb.seenNew);
 }
 function refreshBar(){const n=changes();bar.hidden=!n;barText.textContent=(kind==='rollback'?'Возврат версии · ':kind==='import'?'Из Excel · ':'')+'Изменений: '+n;document.body.classList.toggle('has-bar',!!n);}
@@ -192,6 +193,34 @@ function renderDups(){
  if(done.length)box.append(h('h3',{},'Уже решено: '+done.length),...done.map(pair));
  return box;
 }
+// Retail promo codes: end date, discount, belt option, codes with their other spellings (Cyrillic etc.).
+function renderPromo(){
+ const box=h('section',{class:'panel'});
+ box.append(h('p',{class:'muted',text:'Промокоды розницы (luckysport.kz). Покупатель вводит код в корзине и выбирает скидку на заказ или пояс в подарок (пояс — только если в корзине кимоно IJF). Регистр и пробелы не важны. Русское написание кода добавьте в «другие написания». После даты окончания поле в корзине исчезает само. Опта не касается.'}));
+ if(!draft.promo){
+  box.append(h('p',{},h('b',{},'Промокоды выключены.')));
+  const on=h('button',{type:'button',class:'primary',text:'Включить новогоднюю акцию'});on.addEventListener('click',()=>{draft.promo=clone(S.promoDefaults);refreshBar();render();});
+  box.append(h('p',{class:'muted',text:'Заполнит: до '+S.promoDefaults.until.split('-').reverse().join('.')+', скидка '+S.promoDefaults.discountPercent+'%, пояс к IJF, коды '+S.promoDefaults.codes.map(c=>c.code+' ('+c.aliases.join(', ')+')').join(', ')+'. Потом нажмите «Проверить» и «Сохранить».'}),on);
+  return box;
+ }
+ const P=draft.promo,mark=()=>{refreshBar();};
+ const until=h('input',{type:'date',value:P.until,'aria-label':'Действует до'});until.addEventListener('change',()=>{P.until=until.value;mark();state();});
+ const pctI=h('input',{type:'number',min:'1',max:'50',step:'any',inputmode:'decimal',value:String(P.discountPercent),'aria-label':'Скидка, %'});pctI.addEventListener('change',()=>{const v=num(pctI.value);pctI.classList.toggle('bad',v===null||Number.isNaN(v)||v<1||v>50);if(!pctI.classList.contains('bad')){P.discountPercent=v;mark();}});
+ const belt=h('input',{type:'checkbox'});belt.checked=!!P.beltGift;belt.addEventListener('change',()=>{P.beltGift=belt.checked;mark();});
+ const status=h('p',{class:'muted'});const state=()=>{const end=new Date(P.until+'T23:59:59+05:00');status.textContent=Number.isNaN(end.getTime())?'Укажите дату.':end<new Date()?'Срок закончился — в корзине поля нет.':'Действует до '+P.until.split('-').reverse().join('.')+' 23:59 (Алматы).';};state();
+ box.append(h('div',{class:'promo-grid'},h('label',{},h('span',{},'Действует до (включительно)'),until),h('label',{},h('span',{},'Скидка на заказ, %'),pctI),h('label',{class:'check'},belt,' Вариант «Пояс в подарок» к кимоно IJF')),status);
+ const list=h('div',{class:'cards'});
+ const draw=()=>{list.replaceChildren();P.codes.forEach((c,i)=>{
+  const code=h('input',{type:'text',value:c.code,placeholder:'INSTA10','aria-label':'Код',autocapitalize:'characters'});code.addEventListener('change',()=>{code.value=code.value.trim().toUpperCase();c.code=code.value;mark();});
+  const al=h('input',{type:'text',value:c.aliases.join(', '),placeholder:'ИНСТА10','aria-label':'Другие написания'});al.addEventListener('change',()=>{c.aliases=al.value.split(',').map(x=>x.trim()).filter(Boolean);mark();});
+  const del=h('button',{type:'button',class:'ghost',text:'Удалить'});del.addEventListener('click',()=>{P.codes.splice(i,1);mark();draw();});
+  list.append(h('article',{class:'card promo-code'},h('label',{},h('span',{},'Код (латиница)'),code),h('label',{},h('span',{},'Другие написания через запятую'),al),del));});};
+ draw();
+ const add=h('button',{type:'button',class:'ghost',text:'+ Добавить код'});add.addEventListener('click',()=>{P.codes.push({code:'',aliases:[]});draw();});
+ const off=h('button',{type:'button',class:'ghost',text:'Выключить промокоды'});off.addEventListener('click',()=>{if(!confirm('Выключить промокоды? Поле в корзине исчезнет после сохранения.'))return;draft.promo=null;refreshBar();render();});
+ box.append(h('h3',{},'Коды'),list,h('div',{class:'dact'},add,off),h('p',{class:'muted small',text:'Заказы по каждому коду считаются в Метрике отдельно: цели promo_tiktok10, promo_insta10 и т. д. (по коду латиницей).'}));
+ return box;
+}
 function renderTiers(){
  const box=h('section',{class:'panel'},h('p',{class:'muted',text:'Скидка от цены «от '+S.minimumQuantity+' шт.» на опте, %. Пустое поле — ступень не показывается.'}));
  for(const k of Object.keys(draft.opt.tiers).sort((a,b)=>a-b)){const i=pctInput(draft.opt.tiers[k],'',v=>{draft.opt.tiers[k]=v;},'Скидка от '+k+' шт.',()=>i.classList.toggle('changed',orig.opt.tiers[k]!==draft.opt.tiers[k]));if(orig.opt.tiers[k]!==draft.opt.tiers[k])i.classList.add('changed');box.append(h('label',{class:'tier'},h('span',{},'от '+k+' шт.'),i,h('span',{},'%')));}
@@ -227,7 +256,7 @@ function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
  const top=[];if(S.errors.length)top.push(h('div',{class:'errbox'},S.errors.map(t=>h('p',{},t))));if(note)top.push(h('div',{class:'okbox'},note));
  const files=h('p',{class:'muted small'},'Опт: '+(S.files.opt==='ok'?'файл прочитан':S.files.opt==='missing'?'файла нет':'ошибка в файле')+' · Розница: '+(S.files.retail==='ok'?'файл прочитан':S.files.retail==='missing'?'файла нет':'ошибка в файле')+' · Видимость: '+(S.files.vis==='ok'?'файл прочитан':S.files.vis==='missing'?'всё показано (файла ещё нет)':'ошибка в файле'));
- const body={cats:renderCats,products:renderProducts,dups:renderDups,tiers:renderTiers,history:renderHistory,excel:renderExcel}[tab]();
+ const body={cats:renderCats,products:renderProducts,dups:renderDups,promo:renderPromo,tiers:renderTiers,history:renderHistory,excel:renderExcel}[tab]();
  app.replaceChildren(...top,files,body);window.scrollTo(0,y);
 }
 

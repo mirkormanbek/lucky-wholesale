@@ -4,9 +4,10 @@ const $=id=>document.getElementById(id);
 const boot=JSON.parse($('retailBootstrap').textContent);
 const products=boot.products;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-let currency=boot.currency==='RUB'?'RUB':'KZT';
+const SIGN={KZT:'₸',RUB:'₽',USD:'$'};
+let currency=SIGN[boot.currency]?boot.currency:'KZT';
 let cart=store.get('lucky-retail-cart',[]).filter(l=>products[l.id]&&products[l.id].p&&Number.isInteger(l.qty)&&l.qty>0);
-const money=v=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(v)+' '+(currency==='RUB'?'₽':'₸');
+const money=v=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(v)+' '+SIGN[currency];
 const price=id=>products[id]?.p?.[currency]??null;
 const label=p=>p.t+(p.a?' ('+p.a+')':'');
 
@@ -22,14 +23,21 @@ const goal=name=>{if(window.ym&&boot.metrikaId&&!dnt)window.ym(Number(boot.metri
 function save(){store.set('lucky-retail-cart',cart);const n=cart.reduce((a,l)=>a+l.qty,0);$('cartCount').textContent=n;$('cartButton').classList.toggle('has-items',n>0);}
 function add(id,qty=1,size='',color=''){const same=cart.find(l=>l.id===id&&l.size===size&&l.color===color);if(same)same.qty=Math.min(999,same.qty+qty);else cart.push({id,qty,size,color});save();toast(`Добавлено в корзину: ${products[id].t}`);}
 function total(){return cart.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);}
-function hasKimono(){return cart.some(l=>products[l.id]?.k);}
+// Promo code (checked by the server): {code, percent, option:'discount'|'belt'}. "Belt" only with an IJF kimono.
+let promo=boot.promo?store.get('lucky-retail-promo',null):null;if(promo&&!(promo.code&&promo.percent>0))promo=null;
+const hasIjf=lines=>lines.some(l=>products[l.id]?.j);
+function promoFor(lines){if(!promo)return null;return {...promo,option:promo.option==='belt'&&boot.promo.belt&&hasIjf(lines)?'belt':'discount'};}
+const discountOf=(sum,pr)=>pr&&pr.option==='discount'?Math.round(sum*pr.percent/100):0;
+const pct=v=>String(v).replace('.',',');
+function promoGoal(lines){const pr=promoFor(lines);if(pr)goal('promo_'+pr.code.toLowerCase());}
 
 // The WhatsApp message: items, articles, options, sums; city, size and payment are agreed in the chat.
 function orderText(lines){
  const rows=lines.map((l,i)=>{const p=products[l.id],extra=[l.size&&'размер '+l.size,l.color&&'цвет '+l.color].filter(Boolean).join(', '),v=price(l.id);return `${i+1}. ${label(p)} — ${l.qty} шт.${extra?', '+extra:''} — ${v==null?'цена по запросу':money(v*l.qty)}`;});
  const sum=lines.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);
- const out=['Здравствуйте! Хочу заказать:',...rows,`Итого: ${money(sum)}`];
- if(boot.promo&&lines.some(l=>products[l.id]?.k))out.push(`Акция «${boot.promo.title}»: нашивка с именем на кимоно бесплатно`);
+ const out=['Здравствуйте! Хочу заказать:',...rows],pr=promoFor(lines);
+ if(pr&&pr.option==='discount'){const d=discountOf(sum,pr);out.push(`Сумма: ${money(sum)}`,`Промокод ${pr.code} — скидка ${pct(pr.percent)}%: −${money(d)}`,`Итого со скидкой: ${money(sum-d)}`);}
+ else{out.push(`Итого: ${money(sum)}`);if(pr)out.push(`Промокод ${pr.code} — пояс в подарок к кимоно IJF`);}
  out.push('Город, размер и оплату уточним в переписке.');
  const src=[utm.utm_source,utm.utm_campaign].filter(Boolean).join(' / ');if(src)out.push('Источник: '+src);
  return out.join('\n');
@@ -49,19 +57,37 @@ function renderCart(){
   minus.addEventListener('click',()=>{if(l.qty>1)l.qty--;else cart.splice(index,1);save();renderCart();});plus.addEventListener('click',()=>{l.qty=Math.min(999,l.qty+1);save();renderCart();});qty.append(minus,n,plus);
   const remove=document.createElement('button');remove.type='button';remove.className='icon-button';remove.textContent='×';remove.setAttribute('aria-label','Убрать '+p.t);remove.addEventListener('click',()=>{cart.splice(index,1);save();renderCart();});
   li.append(img,info,qty,remove);list.append(li);});
- const sum=total();$('cartTotal').textContent=money(sum);
- const free=boot.freeDeliveryKzt,kzt=cart.reduce((a,l)=>a+(products[l.id].p?.KZT??0)*l.qty,0);
- $('cartDelivery').textContent=!free?'Стоимость и срок доставки уточним в переписке.':kzt>=free?'Доставка по Казахстану — бесплатно.':`До бесплатной доставки по Казахстану: ${new Intl.NumberFormat('ru-RU').format(free-kzt)} ₸.`;
- $('cartPromo').hidden=!(boot.promo&&hasKimono());if(boot.promo)$('cartPromo').textContent=`${boot.promo.title}: нашивку с именем на кимоно сделаем бесплатно.`;
+ const sum=total(),pr=promoFor(cart),d=discountOf(sum,pr);$('cartTotal').textContent=money(sum-d);
+ const disc=$('cartDiscount');disc.hidden=!pr;
+ if(pr)disc.textContent=pr.option==='discount'?`Промокод ${pr.code}: скидка ${pct(pr.percent)}% — −${money(d)} (без скидки ${money(sum)})`:`Промокод ${pr.code}: пояс в подарок к кимоно IJF`;
+ renderPromo();
  $('whatsappOrder').href=waLink(orderText(cart));
 }
+// Promo field: the server checks the code; then the customer picks the discount or (with an IJF kimono) a belt.
+function promoStatus(text,kind){const st=$('promoStatus');if(!st)return;st.hidden=!text;st.textContent=text||'';st.className='promo-status'+(kind?' '+kind:'');}
+function renderPromo(){
+ const box=$('promoChoice');if(!box)return;$('promoForm').hidden=!!promo;box.hidden=!promo;box.replaceChildren();if(!promo)return;
+ const pr=promoFor(cart),ijf=boot.promo.belt&&hasIjf(cart);
+ const head=document.createElement('p');head.className='promo-applied';head.textContent=`Промокод ${promo.code} принят. Выберите одно:`;box.append(head);
+ const option=(value,text,disabled)=>{const l=document.createElement('label');l.className='promo-option';const r=document.createElement('input');r.type='radio';r.name='promoOption';r.value=value;r.checked=pr.option===value;r.disabled=!!disabled;
+  r.addEventListener('change',()=>{promo.option=value;store.set('lucky-retail-promo',promo);renderCart();});l.append(r,' ',text);box.append(l);};
+ option('discount',`−${pct(promo.percent)}% на заказ`);
+ if(ijf)option('belt','Пояс в подарок к кимоно IJF');else if(boot.promo.belt){const n=document.createElement('p');n.className='muted small';n.textContent='Пояс в подарок — при заказе кимоно IJF.';box.append(n);}
+ const off=document.createElement('button');off.type='button';off.className='text-button';off.textContent='Убрать промокод';off.addEventListener('click',()=>{promo=null;store.set('lucky-retail-promo',null);promoStatus('');renderCart();});box.append(off);
+}
+$('promoForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=$('promoCode'),code=input.value.trim();if(!code){input.focus();return;}
+ const button=e.currentTarget.querySelector('button');button.disabled=true;promoStatus('Проверяем…');
+ try{const r=await fetch('/promo.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyRetail'},body:JSON.stringify({code})});const data=await r.json().catch(()=>null);
+  if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось проверить промокод. Попробуйте ещё раз.');
+  promo={code:data.code,percent:data.percent,option:'discount'};store.set('lucky-retail-promo',promo);input.value='';promoStatus('');goal('promo_applied');renderCart();
+ }catch(err){promoStatus(err.message,'error');}finally{button.disabled=false;}});
 function openCart(){renderCart();const d=$('cartDialog');if(!d.open)d.showModal();$('toast').hidden=true;}
 
 let toastTimer=0;function toast(text){$('toastText').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000);}
 
 function setCurrency(c){currency=c;document.cookie='lucky_retail_currency='+c+'; Path=/; Max-Age=31536000; SameSite=Lax';
  document.querySelectorAll('[data-currency]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.currency===c)));
- document.querySelectorAll('[data-price-kzt]').forEach(el=>{const v=el.dataset[c==='RUB'?'priceRub':'priceKzt'];if(v)el.textContent=money(Number(v));});
+ document.querySelectorAll('[data-price-kzt]').forEach(el=>{const v=el.dataset[{KZT:'priceKzt',RUB:'priceRub',USD:'priceUsd'}[c]];if(v)el.textContent=money(Number(v));});
  if($('cartDialog').open)renderCart();}
 
 // Catalog: sport chips, search, sort, show more.
@@ -90,14 +116,14 @@ document.querySelectorAll('[data-qty]').forEach(b=>b.addEventListener('click',()
 const pageQty=()=>Math.max(1,Math.min(999,Math.round(Number($('qty')?.value)||1)));
 document.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const id=b.dataset.add;if(!products[id]?.p)return;
  if(b.hasAttribute('data-with-options'))add(id,pageQty(),chosen.size,chosen.color);else add(id);b.textContent='В корзине ✓';setTimeout(()=>b.textContent='В корзину',1800);});
-$('buyWhatsapp')?.addEventListener('click',e=>{const id=e.currentTarget.dataset.buy;e.currentTarget.href=waLink(orderText([{id,qty:pageQty(),size:chosen.size,color:chosen.color}]));goal('whatsapp_order');});
+$('buyWhatsapp')?.addEventListener('click',e=>{const id=e.currentTarget.dataset.buy,lines=[{id,qty:pageQty(),size:chosen.size,color:chosen.color}];e.currentTarget.href=waLink(orderText(lines));goal('whatsapp_order');promoGoal(lines);});
 
 // Product page gallery: a thumbnail tap shows that photo in the large slot.
 document.querySelector('.product-gallery')?.addEventListener('click',e=>{const img=e.target.closest('img'),main=e.currentTarget.querySelector('img');if(!img||img===main)return;const src=main.src;main.src=img.src;img.src=src;});
 $('cartButton').addEventListener('click',openCart);$('toastOpen').addEventListener('click',openCart);
 $('cartClose').addEventListener('click',()=>$('cartDialog').close());
 $('cartDialog').addEventListener('click',e=>{if(e.target===$('cartDialog')||e.target.closest('[data-close-cart]'))$('cartDialog').close();});
-$('whatsappOrder').addEventListener('click',()=>{$('whatsappOrder').href=waLink(orderText(cart));goal('whatsapp_order');});
+$('whatsappOrder').addEventListener('click',()=>{$('whatsappOrder').href=waLink(orderText(cart));goal('whatsapp_order');promoGoal(cart);});
 document.querySelectorAll('[data-currency]').forEach(b=>b.addEventListener('click',()=>setCurrency(b.dataset.currency)));
 
 // No WhatsApp: name + phone/Telegram; the server rebuilds titles and prices from its own catalog.
@@ -107,10 +133,10 @@ form.addEventListener('submit',async e=>{e.preventDefault();if(sending)return;co
  if(!form.elements.contact.value.trim()){form.elements.contact.focus();status.hidden=false;status.className='lead-status error';status.textContent='Укажите телефон или Telegram.';return;}
  if(!form.elements.consent.checked){status.hidden=false;status.className='lead-status error';status.textContent='Отметьте согласие на обработку данных.';return;}
  sending=true;const button=form.querySelector('button[type=submit]');button.disabled=true;status.hidden=false;status.className='lead-status';status.textContent='Отправляем…';
- const body={name:form.elements.name.value,contact:form.elements.contact.value,consent:true,website:form.elements.website.value,currency,items:cart.map(l=>({id:l.id,qty:l.qty,size:l.size,color:l.color})),page:location.origin+location.pathname,utm,requestId};
+ const body={name:form.elements.name.value,contact:form.elements.contact.value,consent:true,website:form.elements.website.value,currency,items:cart.map(l=>({id:l.id,qty:l.qty,size:l.size,color:l.color})),promo:(p=>p?{code:p.code,option:p.option}:null)(promoFor(cart)),page:location.origin+location.pathname,utm,requestId};
  try{const r=await fetch('/retail-leads.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyRetail'},body:JSON.stringify(body)});const data=await r.json().catch(()=>null);
   if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось отправить. Напишите нам в WhatsApp или Telegram.');
-  status.className='lead-status success';status.textContent='Заказ отправлен! Менеджер свяжется с вами в рабочее время.';goal('retail_lead_sent');cart=[];save();form.reset();requestId=crypto.randomUUID();
+  status.className='lead-status success';status.textContent='Заказ отправлен! Менеджер свяжется с вами в рабочее время.';goal('retail_lead_sent');promoGoal(cart);cart=[];save();form.reset();requestId=crypto.randomUUID();
  }catch(err){status.className='lead-status error';status.textContent=err.message;}finally{sending=false;button.disabled=false;}});
 
 save();if(currency!=='KZT')setCurrency(currency);

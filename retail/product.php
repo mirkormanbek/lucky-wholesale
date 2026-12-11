@@ -2,10 +2,10 @@
 declare(strict_types=1);
 require __DIR__.'/boot.php';
 header('Content-Type: text/html; charset=utf-8');header('Cache-Control: private, no-cache');header('Vary: Cookie');
-$c=rc();$data=retail_data();$currency=retail_currency();$promo=retail_promo_active();
+$c=rc();$data=retail_data();$currency=retail_currency();
 $slug=$_GET['slug']??'';$p=null;if(is_string($slug)&&strlen($slug)<200)foreach($data['products'] as $item)if($item['id']===$slug){$p=$item;break;}
 if(!$p){http_response_code(404);?><!doctype html><html lang="ru"><head><?=retail_head('Товар не найден — Lucky Sport','Товар не найден.','/')?><meta name="robots" content="noindex"></head><body><?=retail_header($currency)?><main class="page-narrow"><h1>Товар не найден</h1><p>Возможно, он закончился. Посмотрите <a href="/#catalog">каталог</a> или напишите нам в WhatsApp.</p></main><?=retail_footer()?><?=retail_page_end($currency)?></body></html><?php exit;}
-$description=trim(strip_tags($p['description']))?:$p['title'].' — купить в Lucky Sport. Доставка по Казахстану и России.';
+$description=trim(strip_tags($p['description']))?:$p['title'].' — купить в Lucky Sport. Доставка по всему миру.';
 $meta=preg_replace('/\s+/u',' ',mb_substr($description,0,170));
 $photos='';foreach($p['photos'] as $i=>$src)$photos.='<img src="'.re($src).'" alt="'.re($p['title']).'" loading="'.($i?'lazy':'eager').'">';
 if($photos==='')$photos='<span class="no-photo">Фото скоро</span>';
@@ -20,8 +20,8 @@ $badges=($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">П
 <nav class="breadcrumbs" aria-label="Навигация"><a href="/">Главная</a><span>/</span><a href="/#catalog">Каталог</a><span>/</span><span><?=re($p['title'])?></span></nav>
 <div class="product-layout"><div class="product-gallery"><?=$photos?></div>
 <section class="product-buy"><div class="badges"><?=$badges?></div><p class="product-brand"><?=re($p['brand'])?></p><h1><?=re($p['title'])?></h1><?php if($p['article']!==''):?><p class="muted">Артикул: <?=re($p['article'])?></p><?php endif;?>
-<p class="product-price big" data-price-kzt="<?=re((string)($p['price']['KZT']??''))?>" data-price-rub="<?=re((string)($p['price']['RUB']??''))?>"><?=re(retail_price_text($p['price'],$currency))?></p>
-<?php if($promo&&$p['kimono']):?><p class="promo-note"><?=re($c['promo']['text'])?></p><?php endif;?>
+<p class="product-price big"<?=retail_price_attrs($p['price'])?>><?=re(retail_price_text($p['price'],$currency))?></p>
+
 <?php if($sizes):?><div class="option"><p>Размер <span class="muted">— можно выбрать позже</span></p><div class="chips" data-option="size"><?=$sizes?></div></div><?php endif;?>
 <?php if($colors):?><div class="option"><p>Цвет <span class="muted">— по желанию</span></p><div class="chips" data-option="color"><?=$colors?></div></div><?php endif;?>
 <?php if($p['price']):?><div class="buy-row"><div class="qty" aria-label="Количество"><button type="button" data-qty="-1" aria-label="Меньше">−</button><input id="qty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="Количество"><button type="button" data-qty="1" aria-label="Больше">+</button></div><button class="button add-to-cart" type="button" data-add="<?=re($p['id'])?>" data-with-options>В корзину</button></div>
