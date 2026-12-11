@@ -10,18 +10,15 @@ const RETAIL_SETTINGS_FILE='retail-settings.json';
 // Parsed retail settings. state: missing (no file), ok, broken. Without a usable file retail prices are hidden.
 function retail_settings_parse(?array $data): array {
  if($data===null)return ['state'=>'missing'];
- foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','manualPriceKzt','promo','availability'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown retail setting');
- $markups=$data['categoryMarkupPercent']??[];if(!is_array($markups))throw new RuntimeException('categoryMarkupPercent must be an object');
- $markup=[];$default=null;
- foreach($markups as $id=>$value){$pct=club_percent($value,0,1000);if($pct===null)continue;if($id==='default')$default=$pct;else $markup[(string)$id]=$pct;}
- $manual=[];$raw=$data['manualPriceKzt']??[];if(!is_array($raw))throw new RuntimeException('manualPriceKzt must be an object');
- foreach($raw as $id=>$value){if($value===null)continue;if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id)||(!is_int($value)&&!is_float($value))||$value<=0||$value>100000000)throw new RuntimeException('Manual retail price invalid');$manual[$id]=(int)round($value);}
+ foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','productMarkupPercent','manualPriceKzt','promo','availability'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown retail setting');
+ [$markup,$default]=price_markups($data['categoryMarkupPercent']??[],'categoryMarkupPercent');
+ $product=price_product_markups($data['productMarkupPercent']??[]);$manual=price_manual($data['manualPriceKzt']??[]);
  $promo=$data['promo']??true;if(!is_bool($promo))throw new RuntimeException('promo must be true or false');
  $availability=$data['availability']??[];if(!is_array($availability))throw new RuntimeException('availability must be an object');
  $show=$availability['showInStock']??true;if(!is_bool($show))throw new RuntimeException('availability.showInStock must be true or false');
  $out=$availability['onOrder']??[];if(!is_array($out)||count($out)>2000)throw new RuntimeException('availability.onOrder must be a list');
  $onOrder=[];foreach($out as $id){if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))throw new RuntimeException('availability.onOrder entry invalid');$onOrder[$id]=true;}
- return ['state'=>'ok','markup'=>$markup,'default'=>$default,'manual'=>$manual,'promo'=>$promo,'showInStock'=>$show,'onOrder'=>$onOrder];
+ return ['state'=>'ok','markup'=>$markup,'default'=>$default,'product'=>$product,'manual'=>$manual,'promo'=>$promo,'showInStock'=>$show,'onOrder'=>$onOrder];
 }
 
 function retail_settings(): array {
@@ -53,13 +50,13 @@ function retail_categories(array $p): array {return preg_match('/^wb-[1-9][0-9]*
 
 /**
  * Retail price in tenge for one product, or null (no settings, no base, no markup for the category).
- * Manual price wins over the markup. The result never goes below the club "from 5 pcs" price: then the club price is
+ * Manual price wins over the product markup, which wins over the category markup. The result never goes below the club "from 5 pcs" price: then the club price is
  * shown and 'floored' is set. Returns ['kzt'=>int,'source'=>'manual'|'markup','floored'=>bool] or null.
  */
 function retail_price(?float $base,array $categoryIds,$clubKzt,string $id,array $settings,array $parents): ?array {
  if(($settings['state']??'')!=='ok')return null;
  if(isset($settings['manual'][$id])){$kzt=$settings['manual'][$id];$source='manual';}
- else{if($base===null||!is_finite($base)||$base<=0)return null;$m=club_markup($settings,$categoryIds,$parents);if($m===null)return null;$kzt=club_round($base*(1+$m/100),100);$source='markup';}
+ else{if($base===null||!is_finite($base)||$base<=0)return null;$m=club_markup($settings,$categoryIds,$parents,$id);if($m===null)return null;$kzt=club_round($base*(1+$m/100),100);$source='markup';}
  $floored=false;if(is_numeric($clubKzt)&&$clubKzt>0&&$kzt<$clubKzt){$kzt=(int)round((float)$clubKzt);$floored=true;}
  return ['kzt'=>(int)$kzt,'source'=>$source,'floored'=>$floored];
 }
