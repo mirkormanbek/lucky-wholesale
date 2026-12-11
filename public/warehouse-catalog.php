@@ -4,5 +4,5 @@ declare(strict_types=1);
 require __DIR__ . '/storefront-data.php';
 try {
     $fx = storefront_json(__DIR__ . '/data/fx.json');$rates = $fx['kztPerUnit'] ?? [];$rates['KZT'] = 1;
-    warehouse_json(['products' => storefront_warehouse($rates)]);
+    warehouse_json(['products' => visibility_filter(storefront_warehouse($rates), 'opt')]);
 } catch (Throwable $e) { warehouse_json(['products' => [], 'error' => 'Складской каталог временно недоступен.'], 503); }

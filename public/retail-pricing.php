@@ -70,7 +70,7 @@ function retail_asset(string $url,string $origin): string {$u=storefront_image($
  * no club tiers. $withReport adds a server-only report for the owner's cabinet (club price, source, floored flag).
  */
 function retail_catalog(string $assetOrigin,bool $withReport=false): array {
- $data=storefront_data();$settings=retail_settings();$bases=storefront_base_prices();$parents=club_category_parents();
+ $data=storefront_data('retail');$settings=retail_settings();$bases=storefront_base_prices();$parents=club_category_parents();
  $rate=$data['fx']['kztPerUnit']['RUB']??null;$items=[];$report=[];
  foreach($data['products'] as $p){
   $id=(string)$p['id'];$cats=retail_categories($p);$club=$p['priceFrom']['KZT']??null;

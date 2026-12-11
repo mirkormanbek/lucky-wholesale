@@ -8,6 +8,10 @@ const php=process.env.PHP_BIN||'php',port=4241,origin='http://127.0.0.1:'+port;
 const source=JSON.parse(fs.readFileSync(path.join(opt,'data/catalog.json'))).products;
 const judo=source.find(p=>p.id==='wb-451350191')||source.find(p=>(p.categoryIds||[]).includes('judo-gi'));
 const other=source.find(p=>p.id.startsWith('wb-')&&p.id!==judo.id&&(p.categoryIds||[]).includes('judo-gi'));
+// A new WB card after a sync (not in the original list, no base price yet) and one whose category is unknown.
+const fresh=source.find(p=>p.id.startsWith('wb-')&&p.id!==judo.id&&p.id!==other.id&&!(p.categoryIds||[]).includes('judo-gi'));
+const existingFile=path.join(opt,'warehouse/wb-existing.json'),existing=JSON.parse(fs.readFileSync(existingFile));existing.ids=existing.ids.filter(id=>id!==fresh.id).concat(['wb-999999999']);fs.writeFileSync(existingFile,JSON.stringify(existing));
+const catalogFile=path.join(opt,'data/catalog.json'),catalog=JSON.parse(fs.readFileSync(catalogFile));catalog.products.push({...fresh,id:'wb-999999999',title:'Непонятная вещь',article:'X999',categoryId:'sports-unclassified',categoryIds:['sports-unclassified'],additionalCategoryIds:[]});fs.writeFileSync(catalogFile,JSON.stringify(catalog));
 const now=new Date().toISOString(),gloves={id:'price-gloves',title:'Перчатки тест',article:'PG1',categoryId:'combat-boxing-mma-gloves',additionalCategoryIds:[],currency:'KZT',price:10000,material:'',sizes:['10 oz'],colors:['красный'],photos:[],status:'published',createdAt:now,updatedAt:now,revision:1};
 fs.writeFileSync(path.join(priv,'warehouse-state.json'),JSON.stringify({products:{'price-gloves':gloves},photos:{},wbPrices:{[judo.id]:{status:'published',price:22000,revision:1},[other.id]:{status:'published',price:22000,revision:1}},wbDeleted:{}}));
 const file=(name,data,mode=0o600)=>{const f=path.join(priv,name);fs.writeFileSync(f,typeof data==='string'?data:JSON.stringify(data,null,1));fs.chmodSync(f,mode);};
@@ -23,6 +27,8 @@ if($path==='/'){require $r.'/index.php';return true;}return false;`);
 const H=(user='owner',extra={})=>({...(user?{'X-Test-User':user}:{}),...extra});
 const get=async(u,user)=>{const r=await fetch(origin+u,{headers:H(user)});return {status:r.status,text:await r.text(),type:r.headers.get('content-type')||''};};
 const post=async(action,body,user='owner',headers={})=>{const r=await fetch(origin+'/prices/api.php?action='+action,{method:'POST',headers:H(user,{'Content-Type':'application/json','X-Requested-With':'LuckyPrices','Origin':origin,...headers}),body:JSON.stringify(body)});let data={};try{data=await r.json();}catch{}return {status:r.status,data};};
+const phpRun=code=>cp.execFileSync(php,['-r','$_SERVER["DOCUMENT_ROOT"]='+JSON.stringify(opt)+';chdir('+JSON.stringify(opt)+');'+code],{encoding:'utf8'});
+const retailIds=()=>JSON.parse(phpRun('require "retail-pricing.php";echo json_encode(array_column(retail_catalog("https://x")["products"],"id"));'));
 const state=async()=>JSON.parse((await get('/prices/api.php?action=state')).text);
 const row=(s,id)=>s.products.find(p=>p.id===id);
 (async()=>{
@@ -98,6 +104,52 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  file('retail-settings.json','{broken');s=await state();assert(s.errors.length===1&&s.files.retail==='broken');
  assert.equal((await post('save',{form:s.form,versions:s.versions,confirm:true})).status,409);
  file('retail-settings.json',rr);
+ // ── Visibility ──
+ s=await state();assert.equal(s.files.vis,'missing');assert.deepEqual(s.form.visibility.hidden,{opt:[],retail:[]},'nothing hidden by default');
+ // New WB card without a base price and the unclassified card: hidden everywhere, listed as "needs a check"; nothing else.
+ assert.deepEqual(s.pending.map(x=>[x.id,x.reason]).sort(),[[fresh.id,'noBase'],['wb-999999999','unclassified']].sort(),JSON.stringify(s.pending));
+ assert(!row(s,fresh.id)&&!row(s,'wb-999999999'),'pending cards are not in the catalog');assert(s.pending.find(x=>x.id===fresh.id).isNew,'marked new');
+ for(const u of ['/product/'+fresh.id,'/product/wb-999999999'])assert.equal((await get(u,null)).status,404,u);
+ assert(!(await get('/wb-catalog.php',null)).text.includes(fresh.id));
+ // Duplicates: a WB ↔ warehouse pair is suggested, nothing is hidden until the owner decides.
+ const twin={...gloves,id:'price-twin',title:fresh.title,article:fresh.article||'TW1',categoryId:(fresh.categoryIds||[])[0]||gloves.categoryId,colors:fresh.colors||[],photos:[]};
+ const ws=JSON.parse(fs.readFileSync(path.join(priv,'warehouse-state.json')));ws.products['price-twin']=twin;fs.writeFileSync(path.join(priv,'warehouse-state.json'),JSON.stringify(ws));
+ phpRun('require "warehouse/wb-pricing.php";wb_save_prices([["id"=>'+JSON.stringify(fresh.id)+',"price"=>15000,"revision"=>0]]);');
+ s=await state();assert(row(s,fresh.id)&&row(s,fresh.id).isNew,'base saved → new card visible with the category markup, marked new');assert(row(s,fresh.id).opt>15000,'category markup applied');
+ assert.equal((await get('/product/'+fresh.id,null)).status,200,'new card page');assert(retailIds().includes(fresh.id),'new card in retail');
+ assert.deepEqual(s.pending.map(x=>x.id),['wb-999999999'],'only the unclassified card still needs a check');
+ const key=fresh.id+'|warehouse-price-twin',dup=s.duplicates.find(d=>d.key===key);assert(dup&&dup.score>=50,JSON.stringify(s.duplicates.slice(0,3)));
+ assert.equal(s.duplicates.filter(d=>d.key.endsWith('|warehouse-price-twin')).length<=2,true);
+ assert(row(s,'warehouse-price-twin')&&(await get('/product/warehouse-price-twin',null)).status===200,'no automatic hiding');
+ // Owner keeps the WB card: the warehouse twin is hidden on both sites; seen "new" mark removed; judo hidden on retail only.
+ f=JSON.parse(JSON.stringify(s.form));f.visibility.duplicates={[key]:{keep:'wb'}};f.visibility.hidden.opt.push('warehouse-price-twin');f.visibility.hidden.retail.push('warehouse-price-twin',judo.id);f.visibility.seenNew=[fresh.id];
+ p=await post('preview',{form:f,versions:s.versions});assert.equal(p.status,200,JSON.stringify(p.data));assert.equal(p.data.changedCount,0,'prices unchanged');
+ assert.deepEqual(p.data.visChanged.map(r=>[r.id,r.optAfter,r.retailAfter]).sort(),[[judo.id,true,false],['warehouse-price-twin',false,false]].sort());
+ assert(p.data.summary.some(t=>t.includes('дубл')||t.includes('Дубл')),p.data.summary.join('|'));
+ r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200,JSON.stringify(r.data));
+ const visFile=readJson('visibility-settings.json');assert.equal(visFile.duplicates[key].hid,'warehouse-price-twin');assert.equal(fs.statSync(path.join(priv,'visibility-settings.json')).mode&0o777,0o600);
+ s=await state();assert.equal(row(s,fresh.id).isNew,false,'"new" mark removed');assert(row(s,'warehouse-price-twin'),'hidden products stay in the cabinet');
+ // Hidden = not in the catalog, search, product page, sitemap, JSON API; retail order refused.
+ assert.equal((await get('/product/warehouse-price-twin',null)).status,404);
+ for(const u of ['/','/?q='+encodeURIComponent(twin.title),'/sitemap.php','/warehouse-catalog.php'])assert(!(await get(u,null)).text.includes('price-twin'),u);
+ assert.equal((await get('/product/'+judo.id+'?currency=KZT',null)).status,200,'judo still on opt');
+ const rIds=retailIds();assert(!rIds.includes(judo.id)&&!rIds.includes('warehouse-price-twin')&&rIds.includes(fresh.id),'retail filtered');
+ const lead=phpRun('require "retail-pricing.php";require "retail-lead.php";try{retail_lead_input(["name"=>"Тест","contact"=>"+77001234567","consent"=>true,"items"=>[["id"=>'+JSON.stringify(judo.id)+',"qty"=>1]],"requestId"=>"12345678-1234-1234-1234-123456789012"],retail_catalog("https://x"));echo "accepted";}catch(InvalidArgumentException $e){echo $e->getMessage();}');
+ assert(lead.includes('больше не продаётся'),'retail order for a hidden product refused: '+lead);
+ // Undo the decision → twin shown again; rollback of a visibility-only entry also works.
+ s=await state();f=JSON.parse(JSON.stringify(s.form));f.visibility.duplicates={};f.visibility.hidden={opt:[],retail:[judo.id]};
+ r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200,JSON.stringify(r.data));assert.equal((await get('/product/warehouse-price-twin',null)).status,200,'shown again');
+ hist=JSON.parse((await get('/prices/api.php?action=history')).text).history;assert.deepEqual(hist[0].areas,['visibility']);
+ const optBefore=fs.readFileSync(path.join(priv,'pricing-settings.json'),'utf8');
+ s=await state();const vback=JSON.parse((await get('/prices/api.php?action=version&id='+hist[0].id)).text).form;
+ r=await post('save',{form:vback,versions:s.versions,kind:'rollback'});assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.equal((await get('/product/warehouse-price-twin',null)).status,404,'rolled back to hidden');assert.equal(fs.readFileSync(path.join(priv,'pricing-settings.json'),'utf8'),optBefore,'visibility rollback leaves prices alone');
+ // Mass hide (> 20) needs a confirmation; bad ids refused; broken file hides nothing.
+ s=await state();f=JSON.parse(JSON.stringify(s.form));f.visibility.hidden.opt=s.products.slice(0,25).map(p=>p.id);
+ p=await post('preview',{form:f,versions:s.versions});assert(p.data.warnings.some(w=>w.type==='mass-hide'));assert.equal((await post('save',{form:f,versions:s.versions})).status,409);
+ f.visibility.hidden.opt=['../x'];assert.equal((await post('preview',{form:f,versions:s.versions})).status,400);
+ file('visibility-settings.json','{broken');assert.equal((await get('/product/warehouse-price-twin',null)).status,200,'broken visibility file hides nothing');
+ s=await state();assert.equal(s.files.vis,'broken');file('visibility-settings.json',visFile);
  if(process.env.RUN_BROWSER_TESTS==='1'){
   const {chromium,devices}=require('playwright');const browser=await chromium.launch();
   try{const ctx=await browser.newContext({...devices['iPhone 13'],extraHTTPHeaders:{'X-Test-User':'owner'}});const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
@@ -111,19 +163,27 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    assert.equal(readJson('pricing-settings.json').categoryMarkupPercent.judo,47,'saved from the phone');
    // Category count opens its products (to give some of them their own markup).
    await pg.click('[data-tab=cats]');await pg.locator('.cat',{has:pg.locator('input[aria-label="Опт Дзюдо"]')}).locator('button.count').click();await pg.waitForSelector('.card .edit');
-   assert.equal(await pg.locator('.filters select').first().inputValue(),'judo');const found=await pg.textContent('.cards > p');assert(/Найдено: [1-9]/.test(found),found);
-   await pg.locator('.filters select').first().selectOption('');
+   assert.equal(await pg.locator('.filters select[aria-label="Категория"]').inputValue(),'judo');const found=await pg.textContent('.cards > p');assert(/Найдено: [1-9]/.test(found),found);
+   await pg.locator('.filters select[aria-label="Категория"]').selectOption('');
    await pg.click('[data-tab=products]');await pg.fill('.filters input',judo.article||judo.id);await pg.waitForSelector('.card .edit');
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-products.png')});
-   const sel=pg.locator('.card').first().locator('select').nth(1);await sel.selectOption('price');const inp=pg.locator('.card').first().locator('.edit').nth(1).locator('input');await inp.fill('39900');await inp.press('Tab');
-   assert((await pg.locator('.card').first().locator('.edit').nth(1).textContent()).includes('39 900'),'estimate shown');
+   const sel=pg.locator('.panel > .cards > .card').first().locator('select').nth(1);await sel.selectOption('price');const inp=pg.locator('.panel > .cards > .card').first().locator('.edit').nth(1).locator('input');await inp.fill('39900');await inp.press('Tab');
+   assert((await pg.locator('.panel > .cards > .card').first().locator('.edit').nth(1).textContent()).includes('39 900'),'estimate shown');
    assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll');
+   // Visibility toggle on the card, source filter, duplicates tab.
+   await pg.locator('.panel > .cards > .card').first().locator('.toggle').nth(0).locator('input').uncheck();assert((await pg.textContent('#barText')).includes('Изменений: 2'));
+   if(process.env.SHOT_DIR)await pg.locator('.panel > .cards > .card').first().screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-card.png')});
+   await pg.locator('.filters select[aria-label="Источник"]').selectOption('warehouse');assert((await pg.textContent('.cards > p')).startsWith('Ничего'),'judo is a WB card');
+   await pg.click('[data-tab=dups]');await pg.waitForSelector('.dpair');
+   if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-dups.png'),fullPage:false});
+   assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll on duplicates');
+   await pg.click('#discard',{trial:false}).catch(()=>{});
    await pg.click('[data-tab=history]');await pg.waitForSelector('.hist');
    if(process.env.SHOT_DIR){const d=await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-Test-User':'owner'}});const dp=await d.newPage();await dp.goto(origin+'/prices/');await dp.waitForSelector('.cat input');await dp.screenshot({path:path.join(process.env.SHOT_DIR,'prices-desk-cats.png')});await d.close();}
    assert.deepEqual(errs,[],'no JS errors');
   }finally{await browser.close();}
   console.log('PASS price page browser: phone layout, category edit, preview, save, product exact price estimate, history');
  }
- console.log('PASS price page: owner-only access, current prices unchanged, preview before → after, warnings with confirmation, stale-device guard, history with rollback, CSV export/import, broken file, no public leaks');
+ console.log('PASS price page: owner-only access, current prices unchanged, preview before → after, warnings with confirmation, stale-device guard, history with rollback, CSV export/import, broken file, no public leaks, visibility (hide per site, new cards, duplicates, rollback, retail order refused)');
 }finally{server.kill();fs.rmSync(work,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exit(1);});

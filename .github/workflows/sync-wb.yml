@@ -1,7 +1,20 @@
 name: Sync and build wholesale catalog
 
 on:
+  # Manual WB sync in two steps (owner's rule: one WB request, count reported before anything is published):
+  #   check — pulls WB once, builds the catalog, writes a report; nothing is committed or published.
+  #   apply — publishes the data of a given check run (no WB request).
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = проверка (только отчёт), apply = выкладка данных проверки"
+        type: choice
+        options: [check, apply]
+        default: check
+      check_run_id:
+        description: "Для apply: номер запуска проверки (run id)"
+        required: false
+        default: ""
   push:
     branches:
       - main
@@ -26,6 +39,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: read
 
 jobs:
   sync:
@@ -66,7 +80,7 @@ jobs:
           LEAD_TEST_CONFIG_FILE=1 node tests/leads-integration.cjs
 
       - name: Pull catalog from Wildberries
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
         run: node scripts/sync-wb.mjs
         env:
           WB_API_TOKEN: ${{ secrets.WB_API_TOKEN }}
@@ -77,28 +91,57 @@ jobs:
           cp data/fx.json public/data/fx.json
 
       - name: Update WB popularity ranking
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
         run: node scripts/sync-popularity.mjs
         env:
           WB_API_TOKEN: ${{ secrets.WB_API_TOKEN }}
+
+      # Raw WB data of the check run, kept for 2 days so "apply" publishes exactly what was reported.
+      - name: Keep checked WB data
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wb-sync-check
+          path: |
+            data/products.json
+            data/popularity.json
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Load checked WB data
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'apply'
+        uses: actions/download-artifact@v4
+        with:
+          name: wb-sync-check
+          path: data
+          run-id: ${{ inputs.check_run_id }}
+          github-token: ${{ github.token }}
 
       - name: Build wholesale catalog
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/build-catalog.mjs
 
+      - name: Report new WB products
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/wb-sync-report.mjs
+
       - name: Cache product images locally
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         run: node scripts/cache-product-images.mjs
 
       - name: Commit generated data
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ public/data/ public/images/ index.html styles.css app.js clover.svg lucky-logo.svg version.txt
+          # Raw WB data (data/products.json, skus.csv, catalog-internal.json, popularity…) stays on the runner:
+          # the repository is public. Only the public copies are committed.
+          git add public/data/ public/images/
           cp -f public/index.html public/styles.css public/app.js public/clover.svg public/lucky-logo.svg public/version.txt ./
           mkdir -p images data
           cp -a public/images/. ./images/
-          cp -a public/data/. ./data/
-          git add index.html styles.css app.js clover.svg lucky-logo.svg version.txt images/ data/
+          for f in catalog.json categories.json fx.json selected-review-media.json; do cp -f "public/data/$f" "data/$f"; done
+          git add index.html styles.css app.js clover.svg lucky-logo.svg version.txt images/ data/catalog.json data/categories.json data/fx.json data/selected-review-media.json
           if git diff --cached --quiet; then
             echo "No generated changes"
           else
@@ -108,9 +151,11 @@ jobs:
           fi
 
       - name: Install lftp
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
       - name: Deploy photo studio rules to Plesk
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         timeout-minutes: 4
         shell: bash
         env:
@@ -148,6 +193,7 @@ jobs:
           cmp public/warehouse/index.html /tmp/lucky-studio-index.html
 
       - name: Deploy and verify lead and SEO endpoints
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         timeout-minutes: 4
         shell: bash
         env:
@@ -169,6 +215,8 @@ jobs:
           # Pricing dependencies before the pages that require them, so the site never runs new pages on old helpers.
           put public/lead-domain.php -o opt.luckysport.kz/lead-domain.php
           get opt.luckysport.kz/lead-domain.php -o /tmp/lucky-leads-lead-domain-php
+          put public/visibility.php -o opt.luckysport.kz/visibility.php
+          get opt.luckysport.kz/visibility.php -o /tmp/lucky-leads-visibility-php
           put public/storefront-categories.php -o opt.luckysport.kz/storefront-categories.php
           get opt.luckysport.kz/storefront-categories.php -o /tmp/lucky-leads-storefront-categories-php
           put public/club-pricing.php -o opt.luckysport.kz/club-pricing.php
@@ -218,6 +266,7 @@ jobs:
           bye
           LFTP
           cmp public/lead-domain.php /tmp/lucky-leads-lead-domain-php
+          cmp public/visibility.php /tmp/lucky-leads-visibility-php
           cmp public/storefront-categories.php /tmp/lucky-leads-storefront-categories-php
           cmp public/club-pricing.php /tmp/lucky-leads-club-pricing-php
           cmp public/warehouse/wb-pricing.php /tmp/lucky-leads-warehouse-wb-pricing-php
@@ -243,6 +292,7 @@ jobs:
           cmp public/.htaccess /tmp/lucky-leads--htaccess
 
       - name: Deploy storefront to Plesk with lftp
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         shell: bash
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
@@ -277,7 +327,7 @@ jobs:
       # Emergency stop: repository variable RETAIL_DEPLOY=stop. (Not '0': an unset variable compares equal to '0'.)
       # Runs after the wholesale upload, which carries its shared code.
       - name: Deploy retail site to Plesk (luckysport.kz)
-        if: vars.RETAIL_DEPLOY != 'stop'
+        if: vars.RETAIL_DEPLOY != 'stop' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'apply')
         timeout-minutes: 6
         shell: bash
         env:
@@ -299,15 +349,23 @@ jobs:
           bye
           LFTP
 
+      # GitHub Pages copy has no PHP: its product list would ignore hidden products, so it is published empty.
+      - name: Remove product list from the Pages copy
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
+        run: node -e "const f='public/data/catalog.json',fs=require('fs');const c=JSON.parse(fs.readFileSync(f));c.products=[];fs.writeFileSync(f,JSON.stringify(c))"
+
       - name: Configure Pages
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         uses: actions/configure-pages@v5
 
       - name: Upload storefront
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         uses: actions/upload-pages-artifact@v3
         with:
           path: public
 
       - name: Deploy storefront
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'apply'
         id: deployment
         uses: actions/deploy-pages@v4
 
