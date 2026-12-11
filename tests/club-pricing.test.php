@@ -26,9 +26,18 @@ pricing_expect(club_prices(20000,['judo-gi'],$rates,$ru,$parents)['priceFrom']==
 pricing_expect(club_prices(10000,['judo-gi'],$rates,['state'=>'missing'],$parents)['priceFrom']['KZT']===10000.0,'missing file');
 pricing_expect(club_prices(10000,['judo-gi'],$rates,['state'=>'broken'],$parents)['priceFrom']===null,'broken file hides prices');
 // Invalid settings are rejected instead of half-applied.
-foreach([['categoryMarkupPercent'=>['judo'=>'25']],['categoryMarkupPercent'=>['judo'=>-5]],['volumeDiscountPercent'=>['5'=>3]],['volumeDiscountPercent'=>['10'=>100]],['russiaSurcharge'=>5],['categoryMarkupPercent'=>[1,2]]] as $bad){
+foreach([['categoryMarkupPercent'=>['judo'=>'25']],['categoryMarkupPercent'=>['judo'=>-51]],['productMarkupPercent'=>['wb-1'=>'5']],['manualPriceKzt'=>['wb-1'=>0]],['manualPriceKzt'=>['bad id'=>100]],['volumeDiscountPercent'=>['5'=>3]],['volumeDiscountPercent'=>['10'=>100]],['russiaSurcharge'=>5],['categoryMarkupPercent'=>[1,2]]] as $bad){
  try{$parsed=club_pricing_parse($bad,5);if(($bad['categoryMarkupPercent']??null)===[1,2])pricing_expect(!isset($parsed['markup']['judo']),'list keys');else throw new Exception('Invalid pricing accepted: '.json_encode($bad));}catch(RuntimeException $expected){}
 }
+// Per-product settings: own markup beats the category, an exact price is the "from 5 pcs" price (tiers from it,
+// no base needed), a negative markup down to −50% is accepted (the price page asks for confirmation).
+$own=club_pricing_parse(['categoryMarkupPercent'=>['judo'=>25],'productMarkupPercent'=>['wb-1'=>50],'manualPriceKzt'=>['wb-2'=>30000],'volumeDiscountPercent'=>['10'=>10]],5);
+pricing_expect(club_prices(10000,['judo-gi'],$rates,$own,$parents,'wb-1')['priceFrom']['KZT']===15000,'product markup');
+pricing_expect(club_prices(10000,['judo-gi'],$rates,$own,$parents,'wb-3')['priceFrom']['KZT']===12500,'other product keeps category');
+$m=club_prices(null,['judo-gi'],$rates,$own,$parents,'wb-2');pricing_expect($m['priceFrom']['KZT']===30000&&$m['priceTiers'][0]['KZT']===27000,'exact price and tiers '.json_encode($m));
+pricing_expect(club_prices(null,['judo-gi'],$rates,$own,$parents,'wb-1')['priceFrom']===null,'no base and no exact price');
+pricing_expect(club_prices(10000,['judo-gi'],$rates,club_pricing_parse(['categoryMarkupPercent'=>['judo'=>-10]],5),$parents)['priceFrom']['KZT']===9000,'negative markup');
+$exact=club_apply(['id'=>'wb-2','categoryIds'=>['judo-gi']],null,$rates);pricing_expect(array_key_exists('priceFrom',$exact),'club_apply keeps working without a base');
 // Public records lose every base field.
 $applied=club_apply(['id'=>'x','categoryIds'=>['judo-gi'],'priceFromKzt'=>10000,'minOrderQuantity'=>3,'priceFrom'=>['KZT'=>10000]],10000.0,$rates);
 pricing_expect(!array_key_exists('priceFromKzt',$applied)&&!array_key_exists('minOrderQuantity',$applied),'base fields stripped');

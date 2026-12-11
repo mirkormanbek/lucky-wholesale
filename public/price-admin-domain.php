@@ -1,0 +1,302 @@
+<?php
+declare(strict_types=1);
+// Owner's price page (/prices/): wholesale and retail markups, per-product markups and exact prices, volume discounts,
+// preview "before → after", change history with rollback, CSV export/import. Works on the same private files the
+// sites read (pricing-settings.json, retail-settings.json); keys the page does not edit (Russia surcharge, promo,
+// availability, "_" comments, template category codes) are kept as they are.
+// Access: the /prices/ folder is password-protected in Plesk AND the login must be listed in the private
+// price-admins.json; without that file nobody gets in. Must stay PHP 7.4 compatible (hosting).
+require_once __DIR__.'/retail-pricing.php';
+
+const PRICE_ADMINS_FILE='price-admins.json';
+const PRICE_HISTORY_DIR='price-history';
+const PRICE_HISTORY_KEEP=200;
+const PRICE_FILES=['opt'=>CLUB_PRICING_FILE,'retail'=>RETAIL_SETTINGS_FILE];
+const PRICE_TIER_KEYS=['10','30'];
+
+class PriceAdminError extends RuntimeException {
+ public $status;public $extra;
+ public function __construct(string $message,int $status=400,array $extra=[]){parent::__construct($message);$this->status=$status;$this->extra=$extra;}
+}
+
+// The login Plesk checked, if it is one of the owner's logins in price-admins.json ({"users":["..."]}).
+function price_admin_user(): string {
+ $user=$_SERVER['REMOTE_USER']??'';
+ if(!is_string($user)||$user==='')throw new PriceAdminError('Вход не настроен: закройте папку prices паролем в Plesk.',403);
+ try{$data=lead_private_json(PRICE_ADMINS_FILE,4096);}catch(Throwable $e){throw new PriceAdminError('Файл price-admins.json недоступен или права не 600.',403);}
+ $users=is_array($data)&&is_array($data['users']??null)?$data['users']:[];
+ if(!in_array($user,array_values(array_filter($users,'is_string')),true))throw new PriceAdminError('Страница цен доступна только владельцу.',403);
+ return $user;
+}
+
+function price_minimum(): int {$c=require __DIR__.'/site-config.php';return (int)$c['minimumQuantity'];}
+
+// Raw private file: text (for versions and history), decoded data, and an error instead of data when unusable.
+function price_read(string $which): array {
+ $name=PRICE_FILES[$which];$file=lead_private().'/'.$name;
+ if(!is_file($file))return ['raw'=>null,'data'=>null,'version'=>'missing','error'=>null];
+ try{$data=lead_private_json($name,1048576);$raw=(string)file_get_contents($file);}
+ catch(Throwable $e){return ['raw'=>null,'data'=>null,'version'=>'broken:'.@filemtime($file),'error'=>'Файл '.$name.' с ошибкой или права не 600 — на сайте сейчас «Цена по запросу».'];}
+ try{$which==='opt'?club_pricing_parse($data,price_minimum()):retail_settings_parse($data);}
+ catch(Throwable $e){return ['raw'=>$raw,'data'=>null,'version'=>sha1($raw),'error'=>'Файл '.$name.' с ошибкой ('.$e->getMessage().') — на сайте сейчас «Цена по запросу».'];}
+ return ['raw'=>$raw,'data'=>$data,'version'=>sha1($raw),'error'=>null];
+}
+
+function price_parsed(string $which,?array $data): array {
+ return $which==='opt'?club_pricing_parse($data,price_minimum()):retail_settings_parse($data);
+}
+
+// What the page edits, from the two files' data.
+function price_form(?array $opt,?array $retail): array {
+ $side=function(?array $d){
+  $s=$d===null?['markup'=>[],'default'=>null,'product'=>[],'manual'=>[]]:['markup'=>price_markups($d['categoryMarkupPercent']??[],'c')[0],'default'=>price_markups($d['categoryMarkupPercent']??[],'c')[1],'product'=>price_product_markups($d['productMarkupPercent']??[]),'manual'=>price_manual($d['manualPriceKzt']??[])];
+  $products=[];foreach($s['product'] as $id=>$v)$products[$id]=['markup'=>$v];foreach($s['manual'] as $id=>$v)$products[$id]=['price'=>$v];
+  return ['default'=>$s['default'],'categories'=>(object)$s['markup'],'products'=>(object)$products];
+ };
+ $o=$side($opt);$tiers=[];$raw=is_array($opt['volumeDiscountPercent']??null)?$opt['volumeDiscountPercent']:[];
+ foreach(array_unique(array_merge(PRICE_TIER_KEYS,array_map('strval',array_keys($raw)))) as $k)$tiers[$k]=is_int($raw[$k]??null)||is_float($raw[$k]??null)?(float)$raw[$k]:null;
+ $o['tiers']=$tiers;
+ return ['opt'=>$o,'retail'=>$side($retail)];
+}
+
+function price_number($v,float $min,float $max,string $what): ?float {
+ if($v===null||$v==='')return null;
+ if(is_string($v)){$t=str_replace([' ',"\u{00A0}",','],['','','.'],trim($v));if(!preg_match('/^[+-]?[0-9]+(\.[0-9]+)?$/D',$t))throw new PriceAdminError($what.': нужно число.');$v=(float)$t;}
+ if(!is_int($v)&&!is_float($v))throw new PriceAdminError($what.': нужно число.');
+ $v=round((float)$v,2);if($v<$min||$v>$max)throw new PriceAdminError($what.': от '.$min.' до '.$max.'.');
+ return $v;
+}
+function price_int_or_float(float $v){return floor($v)===$v?(int)$v:$v;}
+
+// New file contents from the current data and an edited form. Unknown categories/products are refused.
+function price_apply(?array $opt,?array $retail,array $form,array $known): array {
+ $out=[];
+ foreach(['opt'=>$opt,'retail'=>$retail] as $which=>$data){
+  $f=$form[$which]??null;if(!is_array($f))throw new PriceAdminError('Нет данных формы.');
+  $label=$which==='opt'?'Опт':'Розница';$data=$data??($which==='opt'?['categoryMarkupPercent'=>[],'volumeDiscountPercent'=>[]]:['categoryMarkupPercent'=>[],'manualPriceKzt'=>[],'promo'=>true,'availability'=>['showInStock'=>true,'onOrder'=>[]]]);
+  // Category markups: template keys already in the file stay (as null when cleared).
+  $cats=[];foreach(is_array($data['categoryMarkupPercent']??null)?$data['categoryMarkupPercent']:[] as $k=>$v)$cats[(string)$k]=null;
+  $cats['default']=price_number($f['default']??null,PRICE_MARKUP_MIN,PRICE_MARKUP_MAX,$label.', по умолчанию');
+  foreach((array)($f['categories']??[]) as $id=>$v){$id=(string)$id;if(!isset($known['categories'][$id]))throw new PriceAdminError('Неизвестная категория: '.$id);$cats[$id]=price_number($v,PRICE_MARKUP_MIN,PRICE_MARKUP_MAX,$label.', '.$known['categories'][$id]);}
+  $data['categoryMarkupPercent']=array_map(function($v){return $v===null?null:price_int_or_float($v);},$cats);
+  $markups=[];$manual=[];
+  foreach((array)($f['products']??[]) as $id=>$v){
+   $id=(string)$id;if(!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))throw new PriceAdminError('Неверный код товара.');
+   if(!is_array($v))throw new PriceAdminError('Неверная настройка товара '.$id.'.');
+   $what=$label.', '.($known['products'][$id]??$id);
+   if(array_key_exists('price',$v)&&$v['price']!==null&&$v['price']!==''){$p=price_number($v['price'],1,PRICE_MANUAL_MAX,$what.', цена');$manual[$id]=(int)round($p);}
+   elseif(array_key_exists('markup',$v)&&$v['markup']!==null&&$v['markup']!==''){$markups[$id]=price_int_or_float(price_number($v['markup'],PRICE_MARKUP_MIN,PRICE_MARKUP_MAX,$what.', наценка'));}
+  }
+  // Settings for products no longer in the catalog are kept (a product may come back); the page lists them.
+  $data['productMarkupPercent']=$markups?:new stdClass();$data['manualPriceKzt']=$manual?:new stdClass();
+  if($which==='opt'){
+   $tiers=[];foreach(is_array($data['volumeDiscountPercent']??null)?$data['volumeDiscountPercent']:[] as $k=>$v)$tiers[(string)$k]=$v;
+   foreach((array)($f['tiers']??[]) as $k=>$v){$k=(string)$k;if(!preg_match('/^[1-9][0-9]{0,5}$/D',$k))throw new PriceAdminError('Неверная ступень скидки.');$p=price_number($v,0,99,'Скидка от '.$k.' шт.');$tiers[$k]=$p===null?null:price_int_or_float($p);}
+   $data['volumeDiscountPercent']=(object)$tiers;
+  }
+  $plain=json_decode(json_encode($data),true);
+  try{price_parsed($which,$plain);}catch(Throwable $e){throw new PriceAdminError($label.': настройки не прошли проверку ('.$e->getMessage().').');}
+  $out[$which]=$plain;
+ }
+ return $out;
+}
+
+function price_encode(array $data): string {
+ foreach(['categoryMarkupPercent','productMarkupPercent','manualPriceKzt','volumeDiscountPercent'] as $k)if(($data[$k]??null)===[])$data[$k]=new stdClass();
+ return json_encode($data,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";}
+
+// Catalog facts the page needs, server side only: base price, categories as the customer sees them, names.
+function price_catalog(): array {
+ static $c=null;if($c!==null)return $c;
+ $data=storefront_data();$bases=storefront_base_prices();$names=[];$parents=club_category_parents();
+ foreach($data['categories'] as $cat)if(isset($cat['id']))$names[(string)$cat['id']]=(string)($cat['name']??$cat['id']);
+ $products=[];foreach($data['products'] as $p){$id=(string)$p['id'];$products[$id]=['id'=>$id,'title'=>(string)($p['title']??'Товар'),'article'=>(string)($p['article']??''),'cats'=>array_values(array_map('strval',retail_categories($p))),'base'=>isset($bases[$id])?round((float)$bases[$id],2):null];}
+ $rates=$data['fx']['kztPerUnit']??[];$rates['KZT']=1;
+ return $c=['products'=>$products,'names'=>$names,'parents'=>$parents,'rates'=>$rates,'categories'=>$data['categories']];
+}
+
+// Where a markup comes from: product, a category (id) or default.
+function price_origin(array $s,array $cats,array $parents,string $id): ?array {
+ if(isset($s['manual'][$id]))return ['price'];
+ if(isset($s['product'][$id]))return ['product',$s['product'][$id]];
+ foreach($cats as $c){$seen=[];while(is_string($c)&&$c!==''&&!isset($seen[$c])){$seen[$c]=true;if(isset($s['markup'][$c]))return ['category',$s['markup'][$c],$c];$c=$parents[$c]??null;}}
+ return $s['default']!==null?['default',$s['default']]:null;
+}
+
+// Prices of every product for the given file data (null = file missing).
+function price_rows(?array $opt,?array $retail): array {
+ $cat=price_catalog();$os=price_parsed('opt',$opt);$rs=price_parsed('retail',$retail);$rows=[];
+ foreach($cat['products'] as $id=>$p){
+  $club=club_prices($p['base'],$p['cats'],$cat['rates'],$os,$cat['parents'],$id);
+  $clubKzt=is_numeric($club['priceFrom']['KZT']??null)?(int)round((float)$club['priceFrom']['KZT']):null;
+  $tiers=[];foreach($club['priceTiers'] as $t)$tiers[(string)$t['min']]=(int)$t['KZT'];
+  $shown=retail_price($p['base'],$p['cats'],$clubKzt,$id,$rs,$cat['parents']);$own=retail_price($p['base'],$p['cats'],null,$id,$rs,$cat['parents']);
+  $rows[$id]=['opt'=>$clubKzt,'tiers'=>$tiers,'retail'=>$shown['kzt']??null,'retailOwn'=>$own['kzt']??null,'floored'=>!empty($shown['floored']),
+   'optFrom'=>$os['state']==='ok'?price_origin($os,$p['cats'],$cat['parents'],$id):null,'retailFrom'=>$rs['state']==='ok'?price_origin($rs,$p['cats'],$cat['parents'],$id):null];
+ }
+ return $rows;
+}
+
+function price_money(?int $v): string {return $v===null?'нет цены':number_format($v,0,',',' ').' ₸';}
+function price_pct($v): string {return $v===null?'не задано':str_replace('.',',',(string)price_int_or_float((float)$v)).'%';}
+
+function price_same($a,$b): bool {return $a===null||$b===null?$a===$b:(float)$a===(float)$b;}
+
+// Human-readable list of setting changes between two forms (history and preview).
+function price_summary(array $before,array $after): array {
+ $cat=price_catalog();$lines=[];
+ $prod=function($id)use($cat){$p=$cat['products'][$id]??null;return $p?'«'.$p['title'].'»'.($p['article']!==''?' ('.$p['article'].')':''):$id;};
+ $mode=function($v){if(!$v)return 'как у категории';if(isset($v['price']))return price_money((int)$v['price']);return 'наценка '.price_pct($v['markup']);};
+ foreach(['opt'=>'Опт','retail'=>'Розница'] as $w=>$label){
+  $a=json_decode(json_encode($before[$w]),true);$b=json_decode(json_encode($after[$w]),true);
+  if(!price_same($a['default']??null,$b['default']??null))$lines[]=$label.' · по умолчанию: '.price_pct($a['default']??null).' → '.price_pct($b['default']??null);
+  foreach(array_unique(array_merge(array_keys($a['categories']??[]),array_keys($b['categories']??[]))) as $id){$x=$a['categories'][$id]??null;$y=$b['categories'][$id]??null;if(!price_same($x,$y))$lines[]=$label.' · категория «'.($cat['names'][$id]??$id).'»: '.($x===null?'как у родительской':price_pct($x)).' → '.($y===null?'как у родительской':price_pct($y));}
+  foreach(array_unique(array_merge(array_keys($a['products']??[]),array_keys($b['products']??[]))) as $id){$x=$a['products'][$id]??null;$y=$b['products'][$id]??null;if($x!=$y)$lines[]=$label.' · товар '.$prod((string)$id).': '.$mode($x).' → '.$mode($y);}
+  if($w==='opt')foreach(array_unique(array_merge(array_keys($a['tiers']??[]),array_keys($b['tiers']??[]))) as $k){$x=$a['tiers'][$k]??null;$y=$b['tiers'][$k]??null;if(!price_same($x,$y))$lines[]='Опт · скидка от '.$k.' шт.: '.price_pct($x).' → '.price_pct($y);}
+ }
+ return $lines;
+}
+
+// Preview: changed products, warnings that need a confirmation, and the setting changes in words.
+function price_preview(array $cur,array $new): array {
+ $cat=price_catalog();$before=price_rows($cur['opt']['data'],$cur['retail']['data']);$after=price_rows($new['opt'],$new['retail']);
+ $changed=[];$warnings=[];$fix=[];
+ foreach($after as $id=>$r){
+  $b=$before[$id];$p=$cat['products'][$id];
+  if($b['opt']!==$r['opt']||$b['tiers']!==$r['tiers']||$b['retail']!==$r['retail']||$b['floored']!==$r['floored'])$changed[]=['id'=>$id,'title'=>$p['title'],'article'=>$p['article'],'optBefore'=>$b['opt'],'optAfter'=>$r['opt'],'tiersBefore'=>$b['tiers'],'tiersAfter'=>$r['tiers'],'retailBefore'=>$b['retail'],'retailAfter'=>$r['retail'],'floored'=>$r['floored'],'retailOwn'=>$r['retailOwn']];
+  if($r['floored']&&(!$b['floored']||$b['retailOwn']!==$r['retailOwn']||$b['opt']!==$r['opt']))$fix[]=['id'=>$id,'title'=>$p['title'],'article'=>$p['article'],'retailOwn'=>$r['retailOwn'],'opt'=>$r['opt']];
+ }
+ if($fix)$warnings[]=['type'=>'below-club','text'=>'Розница ниже клубной «от '.price_minimum().' шт.» у '.count($fix).' товар(ов). На сайте будет показана клубная цена, пока вы не поправите их вручную.','items'=>array_slice($fix,0,100)];
+ $form=price_form($new['opt'],$new['retail']);$neg=[];
+ foreach(['opt'=>'Опт','retail'=>'Розница'] as $w=>$label){$f=json_decode(json_encode($form[$w]),true);
+  if(($f['default']??0)<0)$neg[]=$label.' · по умолчанию '.price_pct($f['default']);
+  foreach($f['categories'] as $id=>$v)if($v<0)$neg[]=$label.' · «'.($cat['names'][$id]??$id).'» '.price_pct($v);
+  foreach($f['products'] as $id=>$v){if(isset($v['markup'])&&$v['markup']<0)$neg[]=$label.' · «'.($cat['products'][$id]['title']??$id).'» '.price_pct($v['markup']);
+   $base=$cat['products'][$id]['base']??null;if(isset($v['price'])&&$base!==null&&$v['price']<$base)$neg[]=$label.' · «'.($cat['products'][$id]['title']??$id).'»: цена '.price_money((int)$v['price']).' ниже базовой '.price_money((int)round($base));}
+ }
+ if($neg)$warnings[]=['type'=>'negative','text'=>'Продажа ниже базовой цены (отрицательная наценка или точная цена ниже базы).','lines'=>$neg];
+ return ['summary'=>price_summary(price_form($cur['opt']['data'],$cur['retail']['data']),$form),'changed'=>$changed,'changedCount'=>count($changed),'warnings'=>$warnings];
+}
+
+// Everything the page shows on load. Owner only: includes base prices.
+function price_state(): array {
+ $cur=['opt'=>price_read('opt'),'retail'=>price_read('retail')];$cat=price_catalog();
+ $rows=price_rows($cur['opt']['data'],$cur['retail']['data']);
+ $products=[];foreach($cat['products'] as $id=>$p){$r=$rows[$id];$products[]=$p+['opt'=>$r['opt'],'tiers'=>$r['tiers'],'retail'=>$r['retail'],'retailOwn'=>$r['retailOwn'],'floored'=>$r['floored']];}
+ $form=price_form($cur['opt']['data'],$cur['retail']['data']);
+ $missing=[];foreach(['opt','retail'] as $w)foreach(array_keys((array)$form[$w]['products']) as $id)if(!isset($cat['products'][$id]))$missing[]=$id;
+ $categories=[];foreach($cat['categories'] as $c)if(isset($c['id']))$categories[]=['id'=>(string)$c['id'],'name'=>(string)($c['name']??$c['id']),'parentId'=>isset($c['parentId'])?(string)$c['parentId']:null,'sort'=>(int)($c['sort']??0)];
+ return ['form'=>$form,'versions'=>['opt'=>$cur['opt']['version'],'retail'=>$cur['retail']['version']],'errors'=>array_values(array_filter([$cur['opt']['error'],$cur['retail']['error']])),
+  'files'=>['opt'=>$cur['opt']['raw']===null&&!$cur['opt']['error']?'missing':($cur['opt']['error']?'broken':'ok'),'retail'=>$cur['retail']['raw']===null&&!$cur['retail']['error']?'missing':($cur['retail']['error']?'broken':'ok')],
+  'categories'=>$categories,'products'=>$products,'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum()];
+}
+
+function price_lock(callable $fn){
+ $lock=fopen(lead_private().'/prices.lock','c+');if(!$lock||!flock($lock,LOCK_EX))throw new PriceAdminError('Хранилище занято, попробуйте ещё раз.',503);
+ try{return $fn();}finally{flock($lock,LOCK_UN);fclose($lock);}
+}
+
+function price_history_dir(): string {
+ $dir=lead_private().'/'.PRICE_HISTORY_DIR;if(!is_dir($dir)&&!@mkdir($dir,0700)&&!is_dir($dir))throw new PriceAdminError('Не удалось создать папку истории.',500);
+ return $dir;
+}
+
+function price_write(string $file,string $text): void {
+ $dir=dirname($file);$tmp=tempnam($dir,'price-');
+ if(!$tmp||file_put_contents($tmp,$text)!==strlen($text)){if($tmp)@unlink($tmp);throw new PriceAdminError('Не удалось записать файл.',500);}
+ @chmod($tmp,0600);if(!rename($tmp,$file)){@unlink($tmp);throw new PriceAdminError('Не удалось записать файл.',500);}@chmod($file,0600);
+}
+
+function price_known(): array {$cat=price_catalog();$p=[];foreach($cat['products'] as $id=>$x)$p[$id]=$x['title'];return ['categories'=>$cat['names'],'products'=>$p];}
+
+/**
+ * Preview or save an edited form. Saving checks that neither file changed since the page loaded it (versions), asks
+ * for confirmation when there are warnings, keeps a history entry with both old files, then writes the files.
+ */
+function price_submit(array $input,string $user,bool $save): array {
+ return price_lock(function()use($input,$user,$save){
+  $cur=['opt'=>price_read('opt'),'retail'=>price_read('retail')];
+  foreach($cur as $w=>$c)if($c['error'])throw new PriceAdminError($c['error'].' Сначала исправьте файл или верните версию из истории в Plesk.',409);
+  $versions=is_array($input['versions']??null)?$input['versions']:[];
+  if(($versions['opt']??'')!==$cur['opt']['version']||($versions['retail']??'')!==$cur['retail']['version'])throw new PriceAdminError('Цены изменились с другого устройства. Обновите страницу — ваши правки нужно будет внести заново.',409,['stale'=>true]);
+  $new=price_apply($cur['opt']['data'],$cur['retail']['data'],is_array($input['form']??null)?$input['form']:[],price_known());
+  $preview=price_preview($cur,$new);
+  if(!$save)return $preview;
+  if(!$preview['summary'])throw new PriceAdminError('Нет изменений.');
+  if($preview['warnings']&&($input['confirm']??false)!==true)throw new PriceAdminError('Подтвердите сохранение с предупреждениями.',409,['preview'=>$preview]);
+  $text=['opt'=>price_encode($new['opt']),'retail'=>price_encode($new['retail'])];
+  $kind=in_array($input['kind']??'',['rollback','import'],true)?$input['kind']:'save';
+  // Ids sort in save order (microseconds), so history and pruning follow it even for saves in the same second.
+  $dir=price_history_dir();$t=microtime(true);do{$id=gmdate('Ymd-His',(int)$t).'-'.sprintf('%06d',(int)(($t-floor($t))*1000000));$t+=0.000001;}while(is_file($dir.'/'.$id.'.json'));
+  $entry=['id'=>$id,'at'=>gmdate('c'),'user'=>$user,'kind'=>$kind,'summary'=>$preview['summary'],'changedProducts'=>$preview['changedCount'],'before'=>['opt'=>$cur['opt']['raw'],'retail'=>$cur['retail']['raw']],'after'=>$text];
+  price_write($dir.'/'.$id.'.json',json_encode($entry,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+  $written=[];
+  try{foreach(PRICE_FILES as $w=>$name)if($text[$w]!==$cur[$w]['raw']){price_write(lead_private().'/'.$name,$text[$w]);$written[]=$w;}}
+  catch(Throwable $e){foreach($written as $w){if($cur[$w]['raw']===null)@unlink(lead_private().'/'.PRICE_FILES[$w]);else price_write(lead_private().'/'.PRICE_FILES[$w],$cur[$w]['raw']);}@unlink($dir.'/'.$id.'.json');throw $e;}
+  $files=glob($dir.'/*.json')?:[];sort($files);foreach(array_slice($files,0,max(0,count($files)-PRICE_HISTORY_KEEP)) as $old)@unlink($old);
+  return ['saved'=>$id,'summary'=>$preview['summary'],'changedCount'=>$preview['changedCount']];
+ });
+}
+
+function price_history_entry(string $id): array {
+ if(!preg_match('/^[0-9]{8}-[0-9]{6}-[0-9]{6}$/D',$id))throw new PriceAdminError('Неверная запись истории.');
+ $file=price_history_dir().'/'.$id.'.json';$e=is_file($file)?json_decode((string)file_get_contents($file),true):null;
+ if(!is_array($e))throw new PriceAdminError('Запись истории не найдена.',404);
+ return $e;
+}
+
+function price_history(): array {
+ $files=glob(price_history_dir().'/*.json')?:[];rsort($files);$out=[];
+ foreach(array_slice($files,0,PRICE_HISTORY_KEEP) as $f){$e=json_decode((string)file_get_contents($f),true);if(is_array($e))$out[]=['id'=>$e['id'],'at'=>$e['at'],'user'=>$e['user'],'kind'=>$e['kind'],'summary'=>$e['summary'],'changedProducts'=>$e['changedProducts']??null];}
+ return $out;
+}
+
+// Form as it was before a history entry: the page loads it as a draft, previews it and saves it like any change.
+// Only prices are rolled back; promo, availability and comments stay as they are now.
+function price_history_form(string $id): array {
+ $e=price_history_entry($id);$data=[];
+ foreach(['opt','retail'] as $w){$raw=$e['before'][$w]??null;$d=is_string($raw)?json_decode($raw,true):null;if(is_string($raw)&&!is_array($d))throw new PriceAdminError('Эта версия была повреждена, вернуть её нельзя.');$data[$w]=$d;}
+ try{return price_form($data['opt'],$data['retail']);}catch(Throwable $x){throw new PriceAdminError('Эта версия была повреждена, вернуть её нельзя.');}
+}
+
+// CSV for Excel: ";" separated, UTF-8 with BOM. Modes: «категория», «наценка», «цена».
+const PRICE_CSV_HEAD=['Код товара','Артикул','Название','Категория','База ₸','Опт: режим','Опт: значение','Опт: цена от 5 шт. ₸','Розница: режим','Розница: значение','Розница: цена ₸'];
+function price_csv_export(): string {
+ $s=price_state();$cat=price_catalog();$form=json_decode(json_encode($s['form']),true);
+ $num=function($v){return $v===null?'':str_replace('.',',',(string)price_int_or_float((float)$v));};
+ $mode=function($v)use($num){if(!$v)return ['категория',''];if(isset($v['price']))return ['цена',$num($v['price'])];return ['наценка',$num($v['markup'])];};
+ $out=fopen('php://temp','r+');fwrite($out,"\xEF\xBB\xBF");$head=PRICE_CSV_HEAD;$head[7]='Опт: цена от '.$s['minimumQuantity'].' шт. ₸';fputcsv($out,$head,';');
+ foreach($s['products'] as $p){$o=$mode($form['opt']['products'][$p['id']]??null);$r=$mode($form['retail']['products'][$p['id']]??null);
+  fputcsv($out,[$p['id'],$p['article'],$p['title'],$cat['names'][$p['cats'][0]??'']??'',$num($p['base']),$o[0],$o[1],$num($p['opt']),$r[0],$r[1],$num($p['retail'])],';');}
+ rewind($out);return (string)stream_get_contents($out);
+}
+
+// Reads an edited CSV into the form. Only the mode/value columns are used; prices and names are ignored.
+function price_csv_import(string $csv,array $form): array {
+ if(strlen($csv)>4194304)throw new PriceAdminError('Файл слишком большой.');
+ if(strncmp($csv,"\xEF\xBB\xBF",3)===0)$csv=substr($csv,3);
+ if(!preg_match('//u',$csv)){$conv=function_exists('iconv')?@iconv('Windows-1251','UTF-8',$csv):false;if(!is_string($conv))throw new PriceAdminError('Сохраните файл как «CSV UTF-8».');$csv=$conv;}
+ $lines=preg_split('/\r\n|\n|\r/',$csv);$first=(string)($lines[0]??'');$sep=substr_count($first,';')>=substr_count($first,',')?';':(substr_count($first,"\t")>substr_count($first,',')?"\t":',');
+ $fh=fopen('php://temp','r+');fwrite($fh,$csv);rewind($fh);$head=fgetcsv($fh,0,$sep,'"','');
+ if(!is_array($head))throw new PriceAdminError('Пустой файл.');$head=array_map(function($h){return trim((string)$h);},$head);
+ $col=function(string $name)use($head){$i=array_search($name,$head,true);return $i===false?null:$i;};
+ $ic=$col('Код товара');$cols=['opt'=>[$col('Опт: режим'),$col('Опт: значение')],'retail'=>[$col('Розница: режим'),$col('Розница: значение')]];
+ if($ic===null||$cols['opt'][0]===null||$cols['opt'][1]===null||$cols['retail'][0]===null||$cols['retail'][1]===null)throw new PriceAdminError('Не найдены столбцы «Код товара», «Опт: режим», «Опт: значение», «Розница: режим», «Розница: значение». Скачайте файл заново и меняйте только эти столбцы.');
+ $known=price_known()['products'];$errors=[];$n=0;$line=1;
+ foreach(['opt','retail'] as $w){$form[$w]['products']=(array)($form[$w]['products']??[]);}
+ while(($row=fgetcsv($fh,0,$sep,'"',''))!==false){$line++;if($row===[null]||count(array_filter($row,function($v){return trim((string)$v)!=='';}))===0)continue;
+  $id=trim((string)($row[$ic]??''));if(!isset($known[$id])){$errors[]='Строка '.$line.': товар «'.$id.'» не найден.';continue;}
+  foreach(['opt'=>'Опт','retail'=>'Розница'] as $w=>$label){[$mi,$vi]=$cols[$w];$mode=trim((string)($row[$mi]??''));$mode=function_exists('mb_strtolower')?mb_strtolower($mode,'UTF-8'):strtr($mode,['К'=>'к','Н'=>'н','Ц'=>'ц']);$val=trim((string)($row[$vi]??''));
+   try{
+    if($mode===''||$mode==='категория')unset($form[$w]['products'][$id]);
+    elseif($mode==='наценка')$form[$w]['products'][$id]=['markup'=>price_number($val,PRICE_MARKUP_MIN,PRICE_MARKUP_MAX,'наценка')];
+    elseif($mode==='цена')$form[$w]['products'][$id]=['price'=>(int)round((float)price_number($val,1,PRICE_MANUAL_MAX,'цена'))];
+    else throw new PriceAdminError('режим «'.$mode.'» — нужно «категория», «наценка» или «цена»');
+   }catch(PriceAdminError $e){$errors[]='Строка '.$line.', '.$label.': '.$e->getMessage();}
+  }
+  $n++;
+ }
+ fclose($fh);
+ foreach(['opt','retail'] as $w)$form[$w]['products']=(object)$form[$w]['products'];
+ return ['form'=>$form,'errors'=>array_slice($errors,0,50),'errorCount'=>count($errors),'rows'=>$n];
+}

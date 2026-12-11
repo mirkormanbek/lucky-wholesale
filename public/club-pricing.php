@@ -7,6 +7,7 @@ require_once __DIR__.'/lead-domain.php';
 require_once __DIR__.'/storefront-categories.php';
 
 const CLUB_PRICING_FILE='pricing-settings.json';
+const PRICE_MARKUP_MIN=-50.0;const PRICE_MARKUP_MAX=1000.0;const PRICE_MANUAL_MAX=100000000;
 
 function club_percent($value,float $min,float $max): ?float {
  if($value===null)return null;
@@ -15,13 +16,30 @@ function club_percent($value,float $min,float $max): ?float {
  return $value;
 }
 
+// Category markups (with "default"), per-product markups and exact prices: shared by the wholesale and retail files.
+function price_markups($raw,string $key): array {
+ if($raw===null)$raw=[];if(!is_array($raw))throw new RuntimeException($key.' must be an object');
+ $markup=[];$default=null;
+ foreach($raw as $id=>$value){$pct=club_percent($value,PRICE_MARKUP_MIN,PRICE_MARKUP_MAX);if($pct===null)continue;if($id==='default')$default=$pct;else $markup[(string)$id]=$pct;}
+ return [$markup,$default];
+}
+function price_product_markups($raw): array {
+ if($raw===null)$raw=[];if(!is_array($raw))throw new RuntimeException('productMarkupPercent must be an object');$out=[];
+ foreach($raw as $id=>$value){if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))throw new RuntimeException('Product code invalid');$pct=club_percent($value,PRICE_MARKUP_MIN,PRICE_MARKUP_MAX);if($pct!==null)$out[$id]=$pct;}
+ return $out;
+}
+function price_manual($raw): array {
+ if($raw===null)$raw=[];if(!is_array($raw))throw new RuntimeException('manualPriceKzt must be an object');$out=[];
+ foreach($raw as $id=>$value){if($value===null)continue;if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id)||(!is_int($value)&&!is_float($value))||$value<=0||$value>PRICE_MANUAL_MAX)throw new RuntimeException('Manual price invalid');$out[$id]=(int)round($value);}
+ return $out;
+}
+
 // Parsed settings. state: missing (no file: base prices as before), ok, or broken (prices hidden, never base).
 function club_pricing_parse(?array $data,int $minimumQuantity): array {
  if($data===null)return ['state'=>'missing'];
- foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','russiaSurchargePercent','volumeDiscountPercent'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown pricing setting');
- $markups=$data['categoryMarkupPercent']??[];if(!is_array($markups))throw new RuntimeException('categoryMarkupPercent must be an object');
- $markup=[];$default=null;
- foreach($markups as $id=>$value){$pct=club_percent($value,0,1000);if($pct===null)continue;if($id==='default')$default=$pct;else $markup[(string)$id]=$pct;}
+ foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','productMarkupPercent','manualPriceKzt','russiaSurchargePercent','volumeDiscountPercent'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown pricing setting');
+ [$markup,$default]=price_markups($data['categoryMarkupPercent']??[],'categoryMarkupPercent');
+ $product=price_product_markups($data['productMarkupPercent']??[]);$manual=price_manual($data['manualPriceKzt']??[]);
  $surcharge=club_percent($data['russiaSurchargePercent']??null,0,1000)??0.0;
  $discounts=$data['volumeDiscountPercent']??[];if(!is_array($discounts))throw new RuntimeException('volumeDiscountPercent must be an object');
  $tiers=[];
@@ -30,7 +48,7 @@ function club_pricing_parse(?array $data,int $minimumQuantity): array {
   $pct=club_percent($value,0,99);if($pct!==null)$tiers[(int)$qty]=$pct;
  }
  ksort($tiers);
- return ['state'=>'ok','markup'=>$markup,'default'=>$default,'surcharge'=>$surcharge,'tiers'=>$tiers];
+ return ['state'=>'ok','markup'=>$markup,'default'=>$default,'product'=>$product,'manual'=>$manual,'surcharge'=>$surcharge,'tiers'=>$tiers];
 }
 
 function club_pricing_settings(): array {
@@ -48,8 +66,10 @@ function club_category_parents(): array {
  return $parents;
 }
 
-// Nearest markup: the product's own category, then its parents; the first category that resolves wins; then "default".
-function club_markup(array $settings,array $categoryIds,array $parents): ?float {
+// Nearest markup: the product's own markup, then its category, then the parents; the first category that resolves
+// wins; then "default".
+function club_markup(array $settings,array $categoryIds,array $parents,string $id=''): ?float {
+ if($id!==''&&isset($settings['product'][$id]))return $settings['product'][$id];
  foreach($categoryIds as $id){$seen=[];while(is_string($id)&&$id!==''&&!isset($seen[$id])){$seen[$id]=true;if(isset($settings['markup'][$id]))return $settings['markup'][$id];$id=$parents[$id]??null;}}
  return $settings['default'];
 }
@@ -67,18 +87,21 @@ function club_currencies(int $kzt,float $surcharge,array $rates): array {
 /**
  * Public prices for a base price in tenge. Returns ['priceFrom'=>[...], 'priceTiers'=>[...]]; priceFrom is null
  * when the private settings are broken, so a mistake in the file hides prices instead of exposing base prices.
- * Without a markup for the category (and no "default") the base price is shown as before, without tiers.
+ * An exact price for the product ($id) is the "from N pcs" price, tiers are taken from it; it needs no base price.
+ * Without a markup for the product or category (and no "default") the base price is shown as before, without tiers.
  */
-function club_prices(float $baseKzt,array $categoryIds,array $rates,?array $settings=null,?array $parents=null): array {
+function club_prices(?float $baseKzt,array $categoryIds,array $rates,?array $settings=null,?array $parents=null,string $id=''): array {
  $settings=$settings??club_pricing_settings();
- if($settings['state']==='broken'||!is_finite($baseKzt)||$baseKzt<=0)return ['priceFrom'=>null,'priceTiers'=>[]];
- $markup=$settings['state']==='ok'?club_markup($settings,$categoryIds,$parents??club_category_parents()):null;
- if($markup===null){
+ if($settings['state']==='broken')return ['priceFrom'=>null,'priceTiers'=>[]];
+ $manual=$settings['state']==='ok'&&$id!==''?($settings['manual'][$id]??null):null;
+ if($manual===null&&($baseKzt===null||!is_finite($baseKzt)||$baseKzt<=0))return ['priceFrom'=>null,'priceTiers'=>[]];
+ $markup=$manual===null&&$settings['state']==='ok'?club_markup($settings,$categoryIds,$parents??club_category_parents(),$id):null;
+ if($manual===null&&$markup===null){
   $prices=['KZT'=>round($baseKzt,2)];
   foreach(['RUB','USD'] as $c)if(is_numeric($rates[$c]??null)&&$rates[$c]>0)$prices[$c]=round($baseKzt/$rates[$c],2);
   return ['priceFrom'=>$prices,'priceTiers'=>[]];
  }
- $kzt=club_round($baseKzt*(1+$markup/100),100);
+ $kzt=$manual??club_round($baseKzt*(1+$markup/100),100);
  $tiers=[];foreach($settings['tiers'] as $qty=>$discount)$tiers[]=['min'=>$qty]+club_currencies(club_round($kzt*(1-$discount/100),100),$settings['surcharge'],$rates);
  return ['priceFrom'=>club_currencies($kzt,$settings['surcharge'],$rates),'priceTiers'=>$tiers];
 }
@@ -91,6 +114,5 @@ function club_apply_refined(array $p,?float $baseKzt,array $rates): array {
 // Replaces whatever price fields a product record carries with public club prices.
 function club_apply(array $p,?float $baseKzt,array $rates): array {
  unset($p['priceFromKzt'],$p['priceFrom'],$p['priceTiers'],$p['minOrderQuantity']);
- if($baseKzt===null){$p['priceFrom']=null;$p['priceTiers']=[];return $p;}
- return array_merge($p,club_prices($baseKzt,$p['categoryIds']??[],$rates));
+ return array_merge($p,club_prices($baseKzt,$p['categoryIds']??[],$rates,null,null,(string)($p['id']??'')));
 }

@@ -1,0 +1,6 @@
+{
+  "_note": "Пример. Настоящий файл: ../lucky-wholesale-private/price-admins.json (права 600, не в Git). Логины, которым открыта страница цен /prices/ (вход — защищённая папка Plesk). Подробно — docs/PRICING.md.",
+  "users": [
+    "логин-владельца"
+  ]
+}

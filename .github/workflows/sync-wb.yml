@@ -59,6 +59,7 @@ jobs:
           for f in retail/*.php; do php -l "$f"; done
           php tests/retail-pricing.test.php
           node tests/retail-integration.cjs
+          node tests/price-admin-integration.cjs
           node tests/category-refine.test.cjs
           node tests/club-pricing-integration.cjs
           node tests/leads-integration.cjs

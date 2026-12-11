@@ -2,6 +2,6 @@ DirectoryIndex index.php index.html
 RewriteEngine On
 RewriteRule ^product/([A-Za-z0-9_-]+)/?$ product.php?slug=$1 [END,QSA]
 RewriteRule ^sitemap\.xml$ sitemap.php [END]
-<FilesMatch "^(\.env.*|site-config\.php|lead-domain\.php|storefront-data\.php|storefront-views\.php)$">
+<FilesMatch "^(\.env.*|site-config\.php|lead-domain\.php|storefront-data\.php|storefront-views\.php|price-admin-domain\.php)$">
   Require all denied
 </FilesMatch>
