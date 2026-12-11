@@ -149,14 +149,19 @@ main{display:block}
 
 .sports{padding:12px max(16px,calc((100vw - 1240px)/2)) 8px}
 .sports .section-head h2{margin-bottom:14px}
-.sports-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.sports .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.sports-nav{display:flex;gap:8px;margin-bottom:14px}.sports-nav[hidden]{display:none}
+.sports-nav button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:22px;line-height:1;cursor:pointer;color:inherit}
+.sports-nav button:hover:not(:disabled){border-color:var(--lime-dark)}.sports-nav button:disabled{opacity:.35;cursor:default}
+/* One row, scrolled sideways (as on the wholesale site), so the catalog stays close to the top. */
+.sports-grid{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scroll-behavior:smooth;padding:4px 0 6px;scrollbar-width:none}.sports-grid::-webkit-scrollbar{display:none}
+.sports-grid .sport-card{flex:0 0 178px;scroll-snap-align:start}
 .sport-card{position:relative;display:flex;flex-direction:column;min-height:128px;padding:14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);text-decoration:none;overflow:hidden;transition:border-color .15s,transform .15s}
 .sport-card:hover{border-color:var(--lime-dark);transform:translateY(-2px)}
-.sport-name{position:relative;z-index:1;font-weight:800;font-size:16px}
+.sport-name{position:relative;z-index:1;font-weight:800;font-size:16px;line-height:1.2;overflow-wrap:anywhere}
 .sport-count{position:relative;z-index:1;font-size:12px;color:var(--muted)}
-.sport-card img{position:absolute;right:-6px;bottom:-6px;width:58%;max-width:120px;height:auto;object-fit:contain}
+.sport-card img{position:absolute;right:-6px;bottom:-6px;width:54%;max-width:96px;max-height:84px;height:auto;object-fit:contain}
 .terms-teaser{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:20px max(16px,calc((100vw - 1240px)/2)) 0;padding:22px 26px;border:1px solid var(--line);border-radius:24px;background:var(--surface)}
 .terms-teaser h2{margin:0 0 4px;font-size:22px}.terms-teaser p{margin:0;color:var(--muted)}
 .button-whatsapp-inline{background:var(--wa);color:#fff}.button-whatsapp-inline:hover{background:#1c9a51}
-@media(max-width:980px){.sports-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:640px){.sports-grid{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 6px;scrollbar-width:none}.sport-card{flex:0 0 150px;min-height:112px}.terms-teaser{flex-direction:column;align-items:flex-start;margin:20px 16px 0}}
+@media(max-width:640px){.sports-grid{margin:0 -16px;padding:0 16px 6px;scroll-padding:0 16px}.sports-grid .sport-card{flex:0 0 150px;min-height:112px}.terms-teaser{flex-direction:column;align-items:flex-start;margin:20px 16px 0}}

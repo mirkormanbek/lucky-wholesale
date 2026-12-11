@@ -33,7 +33,7 @@ $hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточн�
 <main>
 <section class="hero"><div class="hero-text"><p class="kicker">Lucky Sport · Казахстан и Россия</p><h1>Экипировка для единоборств</h1><p class="hero-lead">Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Закажите в пару кликов — оформим в WhatsApp.</p><div class="hero-actions"><a class="button" href="#catalog">Смотреть каталог</a><a class="button button-light" href="https://wa.me/<?=re($c['whatsapp'])?>" target="_blank" rel="noopener">Написать в WhatsApp</a></div></div>
 </section>
-<section class="sports" aria-labelledby="sportsTitle"><div class="section-head"><h2 id="sportsTitle">Виды спорта</h2></div><div class="sports-grid"><?=$sports?></div></section>
+<section class="sports" aria-labelledby="sportsTitle"><div class="section-head"><h2 id="sportsTitle">Виды спорта</h2><div class="sports-nav" hidden><button type="button" data-sports-scroll="-1" aria-label="Назад">‹</button><button type="button" data-sports-scroll="1" aria-label="Вперёд">›</button></div></div><div class="sports-grid"><?=$sports?></div></section>
 <section id="catalog" class="catalog"><div class="section-head"><p class="kicker">Каталог</p><h2>Выберите экипировку</h2></div><?=$hidden?>
 <div class="catalog-tools"><label class="search"><span class="visually-hidden">Поиск</span><input id="search" type="search" placeholder="Поиск: кимоно, перчатки, бренд, артикул…" autocomplete="off"></label><label class="sort"><span class="visually-hidden">Сортировка</span><select id="sort"><option value="rank">Популярные</option><option value="asc">Сначала дешевле</option><option value="desc">Сначала дороже</option></select></label></div>
 <div class="chips" role="group" aria-label="Вид спорта"><?=$chips?></div>

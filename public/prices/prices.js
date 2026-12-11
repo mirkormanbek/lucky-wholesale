@@ -2,7 +2,7 @@
 'use strict';
 (function(){
 const app=document.getElementById('app'),bar=document.getElementById('bar'),barText=document.getElementById('barText'),dlg=document.getElementById('preview'),dlgBody=document.getElementById('previewBody');
-let S=null,orig=null,draft=null,tab='cats',kind='save',query='',filter='all',catQuery='',history=null,note='';
+let S=null,orig=null,draft=null,tab='cats',kind='save',query='',filter='all',catFilter='',catQuery='',history=null,note='';
 const clone=o=>JSON.parse(JSON.stringify(o));
 const h=(tag,attrs,...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(v===null||v===undefined||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else e.setAttribute(k,v===true?'':v);}for(const k of kids.flat())if(k!==null&&k!==undefined&&k!==false)e.append(k instanceof Node?k:String(k));return e;};
 const money=v=>v===null||v===undefined?'нет цены':Math.round(v).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₸';
@@ -43,7 +43,7 @@ function pctInput(value,hint,onset,label,after){
 
 function renderCats(){
  const box=h('section',{class:'panel'});
- box.append(h('p',{class:'muted',text:'Наценка к базовой цене, %. Жирное число — задано для этой категории. Серое — наследуется от родительской категории (или «по умолчанию»); впишите число, чтобы задать своё, сотрите — чтобы снова наследовать.'}));
+ box.append(h('p',{class:'muted',text:'Наценка к базовой цене, %. Число рядом с названием — сколько товаров; нажмите, чтобы открыть их и задать отдельным товарам свою наценку. Жирное число — задано для этой категории. Серое — наследуется от родительской категории (или «по умолчанию»); впишите число, чтобы задать своё, сотрите — чтобы снова наследовать.'}));
  const search=h('input',{type:'search',placeholder:'Найти категорию',value:catQuery,class:'search'});search.addEventListener('input',()=>{catQuery=search.value;draw();});box.append(search);
  const list=h('div',{class:'cats'});box.append(list);
  const counts={};for(const p of S.products){const seen={};for(let id of p.cats.slice(0,1)){while(id&&!seen[id]){seen[id]=1;counts[id]=(counts[id]||0)+1;id=catById[id]?catById[id].parentId:null;}}}
@@ -53,7 +53,8 @@ function renderCats(){
    const i=pctInput(draft[side].categories[c.id],'',v=>{if(v===null)delete draft[side].categories[c.id];else draft[side].categories[c.id]=v;},(side==='opt'?'Опт ':'Розница ')+c.name,update);
    const hint=()=>{const own=draft[side].categories[c.id];const inh=c.parentId?catMarkup(side,[c.parentId]):(draft[side].default!=null?{v:draft[side].default}:null);i.placeholder=inh?String(inh.v):'—';i.classList.toggle('changed',(orig[side].categories[c.id]??null)!==(own??null));};
    hints.push(hint);hint();return i;};
-  const name=h('span',{class:'name'},depth?h('i',{class:'branch'},'└ '):'',c.name,h('small',{},' '+(counts[c.id]||0)));name.style.paddingLeft=(Math.max(0,depth-1)*16)+'px';
+  const open=h('button',{type:'button',class:'count',title:'Показать товары категории',text:String(counts[c.id]||0)});open.addEventListener('click',()=>{catFilter=c.id;query='';filter='all';tab='products';render();window.scrollTo(0,0);});
+  const name=h('span',{class:'name'},depth?h('i',{class:'branch'},'└ '):'',c.name,' ',counts[c.id]?open:h('small',{},'0'));name.style.paddingLeft=(Math.max(0,depth-1)*16)+'px';
   return h('div',{class:'cat'+(depth?'':' root')},name,cell('opt'),cell('retail'));
  };
  let hints=[];const update=()=>hints.forEach(f=>f());
@@ -91,18 +92,22 @@ function productCard(p){
   h('div',{class:'now'},'Сейчас: опт '+money(p.opt)+(Object.keys(p.tiers).length?' ('+Object.entries(p.tiers).map(([k,v])=>'от '+k+' — '+money(v)).join(', ')+')':'')+' · розница '+money(p.retail)+(p.floored?' (поднята до клубной)':'')),
   h('div',{class:'edits'},eds.map(e=>e.box)));
 }
+function inCat(p,id){for(let c of p.cats){const seen={};while(c&&!seen[c]){if(c===id)return true;seen[c]=1;c=catById[c]?catById[c].parentId:null;}}return false;}
 function renderProducts(){
  const box=h('section',{class:'panel'});const fix=S.products.filter(p=>p.floored);
  if(fix.length){const f=h('div',{class:'fix'},h('b',{},'Нужно поправить вручную: '+fix.length),h('p',{class:'muted',text:'Розница у этих товаров ниже клубной цены «от '+S.minimumQuantity+' шт.». Сейчас на сайте показана клубная. Задайте розничную наценку или точную цену.'}));
-  const b=h('button',{class:'ghost',type:'button',text:'Показать эти товары'});b.addEventListener('click',()=>{filter='fix';query='';render();});f.append(b);box.append(f);}
+  const b=h('button',{class:'ghost',type:'button',text:'Показать эти товары'});b.addEventListener('click',()=>{filter='fix';query='';catFilter='';render();});f.append(b);box.append(f);}
  if(S.unknownProducts.length)box.append(h('p',{class:'muted',text:'Настройки для товаров, которых сейчас нет в каталоге (сохраняются): '+S.unknownProducts.join(', ')}));
  const search=h('input',{type:'search',placeholder:'Название, артикул или код',value:query,class:'search'});
  const sel=h('select',{},h('option',{value:'all',text:'Все товары'}),h('option',{value:'own',text:'Со своей наценкой или ценой'}),h('option',{value:'fix',text:'Ниже клубной'}),h('option',{value:'nobase',text:'Без базовой цены'}));sel.value=filter;
+ // Category filter: every product of a category and its subcategories (as the customer sees it).
+ const csel=h('select',{'aria-label':'Категория'},h('option',{value:'',text:'Все категории'}));
+ const addCats=(parent,depth)=>{for(const c of children[parent]||[]){const n=S.products.filter(p=>inCat(p,c.id)).length;if(n)csel.append(h('option',{value:c.id,text:'\u00a0\u00a0'.repeat(depth)+c.name+' ('+n+')'}));addCats(c.id,depth+1);}};addCats('',0);csel.value=catFilter;
  const list=h('div',{class:'cards'});
- const draw=()=>{const q=query.trim().toLowerCase();let items=S.products.filter(p=>(!q||p.title.toLowerCase().includes(q)||p.article.toLowerCase().includes(q)||p.id.toLowerCase().includes(q))&&(filter==='all'||(filter==='own'&&(draft.opt.products[p.id]||draft.retail.products[p.id]))||(filter==='fix'&&p.floored)||(filter==='nobase'&&p.base===null)));
+ const draw=()=>{const q=query.trim().toLowerCase();let items=S.products.filter(p=>(!catFilter||inCat(p,catFilter))&&(!q||p.title.toLowerCase().includes(q)||p.article.toLowerCase().includes(q)||p.id.toLowerCase().includes(q))&&(filter==='all'||(filter==='own'&&(draft.opt.products[p.id]||draft.retail.products[p.id]))||(filter==='fix'&&p.floored)||(filter==='nobase'&&p.base===null)));
   const total=items.length;items=items.slice(0,40);list.replaceChildren(h('p',{class:'muted',text:total?'Найдено: '+total+(total>40?' (показаны первые 40 — уточните поиск)':''):'Ничего не найдено.'}),...items.map(productCard));};
- search.addEventListener('input',()=>{query=search.value;draw();});sel.addEventListener('change',()=>{filter=sel.value;draw();});
- box.append(h('div',{class:'filters'},search,sel),list);draw();return box;
+ search.addEventListener('input',()=>{query=search.value;draw();});sel.addEventListener('change',()=>{filter=sel.value;draw();});csel.addEventListener('change',()=>{catFilter=csel.value;draw();});
+ box.append(h('div',{class:'filters'},search,csel,sel),list);draw();return box;
 }
 function renderTiers(){
  const box=h('section',{class:'panel'},h('p',{class:'muted',text:'Скидка от цены «от '+S.minimumQuantity+' шт.» на опте, %. Пустое поле — ступень не показывается.'}));
