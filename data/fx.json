@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-09T17:17:48.056Z",
-  "effectiveDate": "10.12.2026",
+  "generatedAt": "2026-12-11T14:15:15.501Z",
+  "effectiveDate": "11.12.2026",
   "source": "National Bank of Kazakhstan",
   "sourceUrl": "https://nationalbank.kz/rss/rates_all.xml",
   "kztPerUnit": {
     "KZT": 1,
     "RUB": 5.66,
-    "USD": 469.48
+    "USD": 466.43
   }
 }
