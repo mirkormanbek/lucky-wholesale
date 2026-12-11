@@ -47,6 +47,7 @@ function changes(){
   if(side==='opt')for(const k of Object.keys(b.tiers))if(a.tiers[k]!==b.tiers[k])n++;}
  const va=orig.visibility,vb=draft.visibility,diff=(x,y)=>{let d=0;for(const k of new Set([...Object.keys(x),...Object.keys(y)]))if(JSON.stringify(x[k]||null)!==JSON.stringify(y[k]||null))d++;return d;};
  if(JSON.stringify(orig.promo||null)!==JSON.stringify(draft.promo||null))n++;
+ if(JSON.stringify(orig.coaches||null)!==JSON.stringify(draft.coaches||null))n++;
  return n+diff(va.hidden.opt,vb.hidden.opt)+diff(va.hidden.retail,vb.hidden.retail)+diff(va.duplicates,vb.duplicates)+diff(va.seenNew,vb.seenNew);
 }
 function refreshBar(){const n=changes();bar.hidden=!n;barText.textContent=(kind==='rollback'?'Возврат версии · ':kind==='import'?'Из Excel · ':'')+'Изменений: '+n;document.body.classList.toggle('has-bar',!!n);}
@@ -221,6 +222,33 @@ function renderPromo(){
  box.append(h('h3',{},'Коды'),list,h('div',{class:'dact'},add,off),h('p',{class:'muted small',text:'Заказы по каждому коду считаются в Метрике отдельно: цели promo_tiktok10, promo_insta10 и т. д. (по коду латиницей).'}));
  return box;
 }
+// Coach program (retail only): parents get a discount by the coach's personal code. Names stay on this page.
+function renderCoaches(){
+ const box=h('section',{class:'panel'});
+ box.append(h('p',{class:'muted',text:'Программа для тренеров (luckysport.kz). Родитель вводит личный код тренера в корзине и получает скидку на заказ; код не суммируется с промокодами. Код, имя, клуб и город видите только вы и менеджер (в заявке в Telegram) — на сайт они не попадают. Выплаты тренерам менеджер ведёт в своей таблице.'}));
+ if(!draft.coaches){
+  box.append(h('p',{},h('b',{},'Программа выключена — кодов тренеров нет.')));
+  const on=h('button',{type:'button',class:'primary',text:'Добавить первого тренера'});on.addEventListener('click',()=>{draft.coaches={discountPercent:S.coachDefaultPercent,codes:[{code:'',name:'',club:'',city:'',active:true}]};refreshBar();render();});
+  return box.append(on),box;
+ }
+ const C=draft.coaches,mark=()=>refreshBar();
+ const pctI=h('input',{type:'number',min:'1',max:'30',step:'any',inputmode:'decimal',value:String(C.discountPercent),'aria-label':'Скидка родителям, %'});pctI.addEventListener('input',()=>{const v=num(pctI.value);pctI.classList.toggle('bad',v===null||Number.isNaN(v)||v<1||v>30);if(!pctI.classList.contains('bad')){C.discountPercent=v;mark();}});
+ box.append(h('div',{class:'promo-grid'},h('label',{},h('span',{},'Скидка родителям по коду, %'),pctI)));
+ const q=h('input',{type:'search',placeholder:'Найти: код, имя, клуб, город','aria-label':'Поиск тренера'});
+ const list=h('div',{class:'cards'});
+ const draw=()=>{list.replaceChildren();const s=q.value.trim().toLowerCase();C.codes.forEach((c,i)=>{
+  if(s&&![c.code,c.name,c.club,c.city].join(' ').toLowerCase().includes(s))return;
+  const field=(key,label,ph,extra={})=>{const inp=h('input',{type:'text',value:c[key]||'',placeholder:ph,'aria-label':label,...extra});inp.addEventListener('input',()=>{c[key]=key==='code'?inp.value.trim().toUpperCase():inp.value;mark();});return h('label',{},h('span',{},label),inp);};
+  const act=h('input',{type:'checkbox'});act.checked=c.active!==false;act.addEventListener('change',()=>{c.active=act.checked;card.classList.toggle('off',!act.checked);mark();});
+  const del=h('button',{type:'button',class:'ghost',text:'Удалить'});del.addEventListener('click',()=>{if(c.code&&!confirm('Удалить код '+c.code+'? Чтобы временно отключить, снимите галочку «Код действует».'))return;C.codes.splice(i,1);mark();draw();});
+  const card=h('article',{class:'card coach-code'+(c.active===false?' off':'')},field('code','Код','IVANOV',{autocapitalize:'characters'}),field('name','Имя тренера','Иван Иванов'),field('club','Клуб',''),field('city','Город',''),h('label',{class:'check'},act,' Код действует'),del);
+  list.append(card);});};
+ q.addEventListener('input',draw);draw();
+ const add=h('button',{type:'button',class:'ghost',text:'+ Добавить тренера'});add.addEventListener('click',()=>{C.codes.unshift({code:'',name:'',club:'',city:'',active:true});q.value='';mark();draw();list.querySelector('input')?.focus();});
+ const off=h('button',{type:'button',class:'ghost',text:'Выключить программу'});off.addEventListener('click',()=>{if(!confirm('Выключить программу для тренеров? Все коды перестанут действовать и будут удалены после сохранения.'))return;draft.coaches=null;refreshBar();render();});
+ box.append(h('h3',{},'Коды тренеров ('+C.codes.length+')'),q,list,h('div',{class:'dact'},add,off),h('p',{class:'muted small',text:'Код — буквы и цифры, 3–20 знаков (латиница или кириллица), регистр и пробелы не важны. Отключённый код в корзине не принимается. В Метрике: цели coach_code_applied и coach_code_order.'}));
+ return box;
+}
 function renderTiers(){
  const box=h('section',{class:'panel'},h('p',{class:'muted',text:'Скидка от цены «от '+S.minimumQuantity+' шт.» на опте, %. Пустое поле — ступень не показывается.'}));
  for(const k of Object.keys(draft.opt.tiers).sort((a,b)=>a-b)){const i=pctInput(draft.opt.tiers[k],'',v=>{draft.opt.tiers[k]=v;},'Скидка от '+k+' шт.',()=>i.classList.toggle('changed',orig.opt.tiers[k]!==draft.opt.tiers[k]));if(orig.opt.tiers[k]!==draft.opt.tiers[k])i.classList.add('changed');box.append(h('label',{class:'tier'},h('span',{},'от '+k+' шт.'),i,h('span',{},'%')));}
@@ -256,7 +284,7 @@ function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
  const top=[];if(S.errors.length)top.push(h('div',{class:'errbox'},S.errors.map(t=>h('p',{},t))));if(note)top.push(h('div',{class:'okbox'},note));
  const files=h('p',{class:'muted small'},'Опт: '+(S.files.opt==='ok'?'файл прочитан':S.files.opt==='missing'?'файла нет':'ошибка в файле')+' · Розница: '+(S.files.retail==='ok'?'файл прочитан':S.files.retail==='missing'?'файла нет':'ошибка в файле')+' · Видимость: '+(S.files.vis==='ok'?'файл прочитан':S.files.vis==='missing'?'всё показано (файла ещё нет)':'ошибка в файле'));
- const body={cats:renderCats,products:renderProducts,dups:renderDups,promo:renderPromo,tiers:renderTiers,history:renderHistory,excel:renderExcel}[tab]();
+ const body={cats:renderCats,products:renderProducts,dups:renderDups,promo:renderPromo,coaches:renderCoaches,tiers:renderTiers,history:renderHistory,excel:renderExcel}[tab]();
  app.replaceChildren(...top,files,body);window.scrollTo(0,y);
 }
 

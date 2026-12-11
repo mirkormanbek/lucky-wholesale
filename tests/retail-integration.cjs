@@ -16,7 +16,7 @@ file('pricing-settings.json',{categoryMarkupPercent:{default:30,judo:45},russiaS
 const retail=(over={})=>file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:[onOrder.id]},...over});
 retail();
 fs.mkdirSync(path.join(work,'scripts'));const router=path.join(work,'scripts','router.php');
-fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if($path==='/link'){require $r.'/link.php';return true;}return false;`);
+fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if(preg_match('~^/(link|coaches|sizes)$~D',$path,$m)){require $r.'/'.$m[1].'.php';return true;}return false;`);
 let deliveries=[];const telegram=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;deliveries.push(JSON.parse(b));res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,result:{message_id:deliveries.length}}));});
 const get=async u=>{const r=await fetch(origin+u);return {status:r.status,body:await r.text()};};
 const tg='123456789:LOCAL_TEST_PLACEHOLDER_NOT_REAL';
@@ -60,7 +60,27 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  // After the end date the field disappears and codes stop working.
  retail({promoCodes:{until:'2020-01-07T23:59:59+05:00',discountPercent:10,beltGift:true,codes}});
  assert(!(await get('/')).body.includes('promoBox'));assert.equal((await check('INSTA10')).status,400);r=await post(order({requestId:crypto.randomUUID(),promo:{code:'INSTA10',option:'discount'}}));assert.equal(r.status,400,'expired');
+ // Coach codes (private settings): the same field, −5 %, never combined with a promo code; names stay off the page.
+ const coachCodes={discountPercent:5,codes:[{code:'IVANOV',name:'Иван Тестов',club:'Клуб Тест',city:'Алматы',active:true},{code:'ПЕТРОВ',name:'Пётр Тестов',club:'',city:'',active:false}]};
+ retail({promoCodes:{until:'2099-01-07T23:59:59+05:00',discountPercent:10,beltGift:true,codes},coachCodes});
+ const both=(await get('/')).body;assert(both.includes('promoBox')&&both.includes('Промокод или код тренера'),'one field for both');for(const v of ['IVANOV','ПЕТРОВ','Иван Тестов','Клуб Тест'])assert(!both.includes(v),'coach data not in the page: '+v);
+ let x=await check(' ivanov ');let d=await x.json();assert.equal(x.status,200);assert.deepEqual([d.kind,d.code,d.percent,d.belt],['coach','IVANOV',5,false]);assert(!JSON.stringify(d).includes('Тестов'),'no coach name in the answer');
+ assert.equal((await check('петров')).status,400,'switched-off coach code');x=await check('insta10');assert.equal((await x.json()).kind,'promo');
+ r=await post(order({requestId:crypto.randomUUID(),promo:{code:'Ivanov',option:'coach'}}));assert.equal(r.status,200,await r.text());t=deliveries.at(-1).text;
+ for(const v of ['Сумма: '+kzt(70400),'Код тренера: IVANOV — скидка 5%: −'+kzt(3520),'Тренер: Иван Тестов, Клуб Тест, Алматы','Итого со скидкой: '+kzt(66880)])assert(t.includes(v),'coach order: '+v+'\n'+t);assert(!t.includes('Промокод'),'one code per order');
+ for(const bad of [{code:'IVANOV',option:'discount'},{code:'INSTA10',option:'coach'},{code:'ПЕТРОВ',option:'coach'}]){r=await post(order({requestId:crypto.randomUUID(),promo:bad}));assert.equal(r.status,400,JSON.stringify(bad));}
+ // After the promo end date coach codes still work and the field is labelled for them.
+ retail({promoCodes:{until:'2020-01-07T23:59:59+05:00',discountPercent:10,beltGift:true,codes},coachCodes});
+ const coachOnly=(await get('/')).body;assert(coachOnly.includes('promoBox')&&coachOnly.includes('>Код тренера<'),'coach field after the promo');assert.equal((await check('IVANOV')).status,200);assert.equal((await check('INSTA10')).status,400);
+ const cp_=(await get('/coaches')).body;for(const v of ['Тренеры-партнёры Lucky Sport получают вознаграждение за рекомендации','−5%','10%','1-го и 16-го','Wildberries, Ozon и Kaspi','купонных сайтах','Собираете заказ на клуб от 5 шт.?','https://opt.luckysport.kz'])assert(cp_.includes(v),'coach page: '+v);assert(!cp_.includes('IVANOV')&&!cp_.includes('Тестов'),'no coach data on the page');
  retail();
+ assert(!(await get('/')).body.includes('promoBox'),'no field without promo or coach codes');
+ // Size charts: on a judo kimono card (its sizes highlighted), the guide page and the printable PDF.
+ assert(pj.includes('Рост → размер')&&pj.includes('150–155')&&pj.includes('size-has')&&pj.includes('/media/measure-height.pdf')&&pj.includes('https://wa.me/?text='),'size chart on the judo card');
+ assert(!pg.includes('Рост → размер'),'no kimono chart on gloves');
+ const sz=(await get('/sizes')).body;for(const v of ['Кимоно для дзюдо','Кимоно для BJJ','Кимоно для карате','200–205','A1L','стройное телосложение','95–110','83,5','320','садиться после первых стирок на 3–5%'])assert(sz.includes(v),'sizes page: '+v);
+ const pdf=await fetch(origin+'/media/measure-height.pdf');assert.equal(pdf.status,200);assert((await pdf.arrayBuffer()).byteLength>20000,'size PDF');
+ assert(map.includes('/sizes')&&map.includes('/coaches'),'sitemap lists the new pages');
  // Links page: buttons from the config, UTM carried to our sites only, promo button until its date.
  const lp=(await get('/link?utm_source=instagram')).body;
  assert(lp.includes('href="https://luckysport.kz?utm_source=instagram&amp;utm_medium=link"')&&lp.includes('href="https://opt.luckysport.kz?utm_source=instagram&amp;utm_medium=link"'),'utm to our sites');
@@ -75,7 +95,9 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  retail({promo:false,availability:{showInStock:false,onOrder:[]}});const off=(await get('/product/'+judo.id)).body;assert(!off.includes('Новогодняя акция')&&!off.includes('badge-stock'),'switches');
  fs.unlinkSync(path.join(priv,'retail-settings.json'));const missing=(await get('/product/'+judo.id)).body;assert(missing.includes('Цена по запросу')&&!missing.includes('35 200')&&!missing.includes('22 000'),'missing file');
  retail();fs.chmodSync(path.join(priv,'retail-settings.json'),0o644);const broken=(await get('/product/'+judo.id)).body;assert(broken.includes('Цена по запросу')&&!broken.includes('22 000'),'broken file');retail();
- console.log('PASS retail end to end: category markup, manual price floored to club, availability and promo switches, no base or percentages in pages, server-priced Telegram order, cabinet report, hidden prices without settings.');
+ console.log('PASS retail end to end: category markup, manual price floored to club, availability and promo switches, no base or percentages in pages, server-priced Telegram order, cabinet report, coach codes, coach program page, size charts and PDF, hidden prices without settings.');
+ // The node checks above used up the 5-leads-per-10-minutes limit of this IP; the browser check starts afresh.
+ fs.rmSync(path.join(priv,'leads-state.json'),{force:true});
  if(process.env.RUN_BROWSER_TESTS==='1'){
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
   try{const ctx=await browser.newContext({viewport:{width:360,height:800}});await ctx.route(/^https:\/\//,r=>r.abort());const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -86,10 +108,21 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    for(const v of [judo.title,'2 шт., размер 160',kzt(70400),'Итого: '+kzt(70400),'Источник: vk / test'])assert(wa.includes(v),'whatsapp: '+v);
    assert((await page.locator('#whatsappOrder').getAttribute('href')).startsWith('https://wa.me/77066282203?text='));
    await page.locator('.no-whatsapp summary').click();await page.locator('[name=contact]').fill('@browser_test');await page.locator('[name=consent]').check();await page.locator('#retailLeadForm button[type=submit]').click();
-   await page.waitForSelector('.lead-status.success');assert(deliveries.at(-1).text.includes('Telegram @browser_test'));assert.equal(await page.locator('#cartCount').textContent(),'0');
+   await page.waitForSelector('.lead-status.success',{timeout:8000}).catch(async e=>{throw Error('lead status: '+await page.locator('.lead-status').textContent());});assert(deliveries.at(-1).text.includes('Telegram @browser_test'));assert.equal(await page.locator('#cartCount').textContent(),'0');
    await page.goto(origin+'/product/'+judo.id);await page.locator('[data-size="150"]').click();const buy=page.locator('#buyWhatsapp');await buy.evaluate(a=>a.addEventListener('click',e=>e.preventDefault()));await buy.click();
    assert(decodeURIComponent((await buy.getAttribute('href')).split('text=')[1]).includes('размер 150'));assert.deepEqual(errors,[]);
-   console.log('PASS retail browser 360px: add to cart, optional size, WhatsApp text with total and UTM, no-WhatsApp form, product page buy link.');
+   // Coach code in the cart: the WhatsApp text carries «Код тренера: …» and the discounted total.
+   retail({coachCodes});await page.goto(origin+'/');await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});
+   await page.locator('#promoCode').fill('ivanov');await page.locator('#promoForm button').click();await page.waitForSelector('.promo-applied');
+   const wc=decodeURIComponent((await page.locator('#whatsappOrder').getAttribute('href')).split('text=')[1]).replace(/[\u00a0\u202f]/g,' ');
+   for(const v of ['Код тренера: IVANOV — скидка 5%: −'+kzt(1760),'Итого со скидкой: '+kzt(33440)])assert(wc.includes(v),'coach whatsapp: '+v+'\n'+wc);assert(!wc.includes('Иван'),'no coach name in the text');
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll with the code');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-cart-coach.png')});
+   await page.goto(origin+'/product/'+judo.id+'#sizes');// (Blocked WB photos widen the gallery in this test; the chart itself must fit its column and scroll inside.)
+   assert(await page.evaluate(()=>{const w=document.querySelector('#sizes .size-table-wrap'),b=document.querySelector('.product-buy');return w&&w.getBoundingClientRect().right<=b.getBoundingClientRect().right+1&&getComputedStyle(w).overflowX==='auto';}),'size chart fits its column');if(process.env.SHOT_DIR)await page.locator('#sizes').screenshot({path:path.join(process.env.SHOT_DIR,'retail-size-card.png')});
+   await page.goto(origin+'/sizes');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll on /sizes');
+   await page.goto(origin+'/coaches');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll on /coaches');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-coaches.png'),fullPage:true});
+   assert.deepEqual(errors,[]);
+   console.log('PASS retail browser 360px: add to cart, optional size, WhatsApp text with total and UTM, no-WhatsApp form, product page buy link, coach code in the WhatsApp text, size chart and info pages without horizontal scroll.');
   }finally{await browser.close();}}
 }finally{server.kill();telegram.close();fs.rmSync(work,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;try{telegram.close();}catch{}});

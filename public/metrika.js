@@ -8,3 +8,5 @@ if(!disabled)fetch('/site-settings.php',{cache:'no-store'}).then(r=>r.ok?r.json(
  const script=document.createElement('script');script.async=true;script.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(script);
  window.ym(counter,'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:false});flush();
 }).catch(()=>{});
+// Buttons and links with data-goal (e.g. partner_whatsapp, partner_telegram, club_uniform_*) are Metrika goals.
+document.addEventListener('click',e=>{const goal=e.target.closest?.('[data-goal]')?.dataset.goal;if(goal&&/^[a-z0-9_]{1,40}$/.test(goal)&&counter&&!disabled)window.ym(counter,'reachGoal',goal);});

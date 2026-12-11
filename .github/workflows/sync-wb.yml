@@ -239,6 +239,8 @@ jobs:
           get opt.luckysport.kz/privacy.php -o /tmp/lucky-leads-privacy-php
           put public/product.php -o opt.luckysport.kz/product.php
           get opt.luckysport.kz/product.php -o /tmp/lucky-leads-product-php
+          put public/club-uniform.php -o opt.luckysport.kz/club-uniform.php
+          get opt.luckysport.kz/club-uniform.php -o /tmp/lucky-leads-club-uniform-php
           put public/sitemap.php -o opt.luckysport.kz/sitemap.php
           get opt.luckysport.kz/sitemap.php -o /tmp/lucky-leads-sitemap-php
           put public/index.php -o opt.luckysport.kz/index.php
@@ -278,6 +280,7 @@ jobs:
           cmp public/site-settings.php /tmp/lucky-leads-site-settings-php
           cmp public/privacy.php /tmp/lucky-leads-privacy-php
           cmp public/product.php /tmp/lucky-leads-product-php
+          cmp public/club-uniform.php /tmp/lucky-leads-club-uniform-php
           cmp public/sitemap.php /tmp/lucky-leads-sitemap-php
           cmp public/index.php /tmp/lucky-leads-index-php
           cmp public/lead-phone.js /tmp/lucky-leads-lead-phone-js

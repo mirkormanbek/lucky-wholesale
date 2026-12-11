@@ -15,6 +15,8 @@ function retail_json($v): string {return json_encode($v,JSON_HEX_TAG|JSON_HEX_AM
 function retail_data(): array {static $d=null;return $d??($d=retail_catalog(rc()['assetOrigin']));}
 // Promo codes are on (private settings, until the end date): the code field shows in the cart.
 function retail_promo_active(): bool {return retail_promo()!==null;}
+// The code field shows while promo codes are on or at least one coach code is active.
+function retail_code_field(): bool {return retail_promo_active()||retail_coaches()!==null;}
 const RETAIL_CURRENCIES=['KZT'=>'₸','RUB'=>'₽','USD'=>'$'];
 function retail_currency(): string {$c=$_GET['currency']??$_COOKIE['lucky_retail_currency']??'KZT';return is_string($c)&&isset(RETAIL_CURRENCIES[$c])?$c:'KZT';}
 function retail_price_text(?array $price,string $c): string {return $price&&is_int($price[$c]??null)?number_format($price[$c],0,',',' ').' '.RETAIL_CURRENCIES[$c]:'Цена по запросу';}
@@ -24,19 +26,19 @@ function retail_url(array $p): string {return '/product/'.rawurlencode($p['id'])
 // Minimal product map for the cart on every page: finished retail prices only.
 function retail_bootstrap(string $currency): string {
  $items=[];foreach(retail_data()['products'] as $p)$items[$p['id']]=['t'=>$p['title'],'a'=>$p['article'],'p'=>$p['price'],'s'=>$p['sizes'],'c'=>$p['colors'],'i'=>$p['photos'][0]??'','k'=>$p['kimono'],'j'=>$p['ijf'],'o'=>$p['onOrder']];
- $c=rc();return '<script id="retailBootstrap" type="application/json">'.retail_json(['products'=>$items,'currency'=>$currency,'promo'=>($pr=retail_promo())?['until'=>retail_promo_until_text($pr['until']),'belt'=>$pr['beltGift']]:null,'whatsapp'=>$c['whatsapp'],'metrikaId'=>$c['metrikaId']]).'</script>';
+ $c=rc();return '<script id="retailBootstrap" type="application/json">'.retail_json(['products'=>$items,'currency'=>$currency,'promo'=>($pr=retail_promo())?['until'=>retail_promo_until_text($pr['until']),'belt'=>$pr['beltGift']]:null,'coach'=>retail_coaches()!==null,'whatsapp'=>$c['whatsapp'],'metrikaId'=>$c['metrikaId']]).'</script>';
 }
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=4">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=5">';
 }
 
 function retail_header(string $currency): string {
  $c=rc();$pr=retail_promo();
  $promo='<div class="promo-strip"><strong>Доставка по всему миру</strong>'.($pr?'<span>'.re($c['promoTitle']).' '.re(retail_promo_until_text($pr['until'])).': '.re($c['promoText']).'</span>':'').'</div>';
  $cur='';foreach(RETAIL_CURRENCIES as $code=>$sign)$cur.='<button type="button" data-currency="'.$code.'" aria-pressed="'.($code===$currency?'true':'false').'">'.$sign.'</button>';
- return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/delivery.php">Оплата и доставка</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
+ return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/delivery.php">Оплата и доставка</a><a href="/sizes">Размеры</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
 }
 
 function retail_terms(bool $compact=false): string {
@@ -51,18 +53,48 @@ function retail_wholesale_banner(): string {
 }
 
 function retail_footer(): string {
- $c=rc();return '<footer class="site-footer"><div class="footer-brand"><img src="/lucky-logo.svg" alt="Lucky" width="70" height="53"><p>'.re($c['tagline']).'</p></div><div class="footer-links"><a href="https://wa.me/'.re($c['whatsapp']).'" target="_blank" rel="noopener">WhatsApp '.re($c['whatsappDisplay']).'</a><a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">Telegram @'.re($c['telegram']).'</a><a href="'.re($c['optUrl']).'">Оптом — opt.luckysport.kz</a><a href="/privacy.php">Обработка персональных данных</a></div></footer>';
+ $c=rc();return '<footer class="site-footer"><div class="footer-brand"><img src="/lucky-logo.svg" alt="Lucky" width="70" height="53"><p>'.re($c['tagline']).'</p></div><div class="footer-links"><a href="https://wa.me/'.re($c['whatsapp']).'" target="_blank" rel="noopener">WhatsApp '.re($c['whatsappDisplay']).'</a><a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">Telegram @'.re($c['telegram']).'</a><a href="/sizes">Таблица размеров кимоно</a><a href="/coaches">Программа для тренеров</a><a href="'.re($c['optUrl']).'">Оптом — opt.luckysport.kz</a><a href="/privacy.php">Обработка персональных данных</a></div></footer>';
 }
 
 function retail_cart_dialog(): string {
  return '<dialog id="cartDialog" class="cart-dialog" aria-labelledby="cartTitle"><div class="cart-head"><h2 id="cartTitle">Корзина</h2><button type="button" class="icon-button" id="cartClose" aria-label="Закрыть">×</button></div>
 <div id="cartEmpty" class="cart-empty"><p>Корзина пока пустая.</p><a class="button" href="/#catalog" data-close-cart>Перейти в каталог</a></div>
 <div id="cartBody" hidden><ul id="cartLines" class="cart-lines"></ul><div class="cart-total"><span>Итого</span><strong id="cartTotal">0 ₸</strong></div><div id="cartDiscount" class="cart-discount" hidden></div>
-'.(retail_promo_active()?'<div id="promoBox" class="promo-box"><form id="promoForm" class="promo-form" novalidate><label for="promoCode">Промокод</label><div class="promo-row"><input id="promoCode" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код из нашего поста"><button class="button button-small" type="submit">Применить</button></div></form><div id="promoChoice" class="promo-choice" hidden></div><p id="promoStatus" class="promo-status" role="status" aria-live="polite" hidden></p></div>':'').'
+'.(retail_code_field()?'<div id="promoBox" class="promo-box"><form id="promoForm" class="promo-form" novalidate><label for="promoCode">'.(retail_promo_active()&&retail_coaches()?'Промокод или код тренера':(retail_promo_active()?'Промокод':'Код тренера')).'</label><div class="promo-row"><input id="promoCode" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'.(retail_promo_active()?'Код из нашего поста':'Код от вашего тренера').'"><button class="button button-small" type="submit">Применить</button></div></form><div id="promoChoice" class="promo-choice" hidden></div><p id="promoStatus" class="promo-status" role="status" aria-live="polite" hidden></p></div>':'').'
 <a id="whatsappOrder" class="button button-whatsapp" href="#" target="_blank" rel="noopener">Оформить в WhatsApp</a><p class="cart-hint">Размер, город и оплату уточним в переписке — заполнять ничего не нужно.</p>
 '.retail_terms(true).'
 <details class="no-whatsapp"><summary>Нет WhatsApp? Оставьте контакт — напишем сами</summary><form id="retailLeadForm" class="lead-form" novalidate><label>Имя<input name="name" autocomplete="name" maxlength="100" placeholder="Как к вам обращаться"></label><label>Телефон или Telegram *<input name="contact" required maxlength="100" placeholder="+7 700 123 45 67 или @username" autocomplete="tel"></label><label class="lead-honeypot" aria-hidden="true">Сайт<input name="website" tabindex="-1" autocomplete="off"></label><label class="consent"><input type="checkbox" name="consent" required> <span>Согласен на <a href="/privacy.php" target="_blank" rel="noopener">обработку данных</a> для ответа на заказ</span></label><button class="button" type="submit">Отправить заказ</button><p id="leadStatus" class="lead-status" role="status" aria-live="polite" hidden></p></form></details></div></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=4"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=5"></script>';}
+// Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.
+function retail_sizes(): array {static $s=null;return $s??($s=require __DIR__.'/sizes-data.php');}
+function retail_size_kind(array $categoryIds): ?string {foreach(retail_sizes() as $k=>$chart)if(in_array($chart['category'],$categoryIds,true))return $k;return null;}
+function retail_size_num($v): string {return $v===null?'—':str_replace('.',',',(string)$v);}
+// "Рост → размер" table; rows for the product's own sizes are highlighted.
+function retail_size_fit_table(string $kind,array $own=[]): string {
+ $chart=retail_sizes()[$kind];$own=array_flip(array_map('strval',$own));
+ $h='<div class="size-table-wrap"><table class="size-table"><thead><tr><th>Рост, см</th><th>Размер</th><th>Вес, кг</th></tr></thead><tbody>';
+ foreach($chart['fit'] as $size=>$r){$size=(string)$size;$h.='<tr'.(isset($own[$size])?' class="size-has"':'').'><td>'.$r[0].'–'.$r[1].'</td><th>'.re($size).(isset($r[4])?'<small>'.re($r[4]).'</small>':'').'</th><td>~'.$r[2].'–'.$r[3].'</td></tr>';}
+ return $h.'</tbody></table></div>';
+}
+function retail_size_measure_table(string $kind): string {
+ $chart=retail_sizes()[$kind];$h='<div class="size-table-wrap"><table class="size-table"><thead><tr><th>Размер</th>';
+ foreach($chart['columns'] as $c)$h.='<th>'.re($c).', см</th>';$h.='</tr></thead><tbody>';
+ foreach($chart['measure'] as $size=>$row){$h.='<tr><th>'.re((string)$size).'</th>';foreach($row as $v)$h.='<td>'.retail_size_num($v).'</td>';$h.='</tr>';}
+ return $h.'</tbody></table></div>';
+}
+function retail_size_notes(string $kind): string {$h='';foreach(retail_sizes()[$kind]['notes'] as $n)$h.='<p class="size-note">'.re($n).'</p>';return $h;}
+// The printable "Измерь рост ребёнка" sheet and a ready WhatsApp message with its link.
+const RETAIL_SIZE_PDF='/media/measure-height.pdf';
+function retail_size_pdf_share(): string {return 'https://wa.me/?text='.rawurlencode('Как измерить рост ребёнка и выбрать размер кимоно: '.rc()['origin'].RETAIL_SIZE_PDF);}
+// Size block on a kimono card: the chart for its sport, sizes the chart does not cover, links to the guide and PDF.
+function retail_size_block(array $p): string {
+ $kind=retail_size_kind($p['categoryIds']??[]);if($kind===null)return '';
+ $missing=array_values(array_filter($p['sizes'],fn($s)=>!isset(retail_sizes()[$kind]['fit'][(string)$s])));
+ return '<section class="size-guide" id="sizes"><h2>Рост → размер</h2>'.retail_size_fit_table($kind,$p['sizes'])
+  .($missing?'<p class="size-note">Размер '.re(implode(', ',$missing)).' — подскажем в WhatsApp.</p>':'')
+  .retail_size_notes($kind)
+  .'<div class="size-links"><a class="button button-small" href="/sizes#'.re($kind).'" data-goal="size_table_open">Все размеры и мерки</a><a class="button button-small button-ghost" href="'.RETAIL_SIZE_PDF.'" target="_blank" rel="noopener" data-goal="size_pdf_open">PDF: как измерить рост</a><a class="button button-small button-ghost" href="'.re(retail_size_pdf_share()).'" target="_blank" rel="noopener" data-goal="size_pdf_share">Отправить PDF в WhatsApp</a></div></section>';
+}

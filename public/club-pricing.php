@@ -111,8 +111,10 @@ function club_apply_refined(array $p,?float $baseKzt,array $rates): array {
  $shown=$p;$shown['categoryIds']=storefront_refined_categories($p);
  $priced=club_apply($shown,$baseKzt,$rates);$priced['categoryIds']=$p['categoryIds']??[];return $priced;
 }
-// Replaces whatever price fields a product record carries with public club prices.
+// Replaces whatever price fields a product record carries with public club prices: only the "from 5 pcs" price.
+// Volume tiers stay private (owner, 11.12.2026): the price page and the manager see them, the site and APIs do not.
 function club_apply(array $p,?float $baseKzt,array $rates): array {
  unset($p['priceFromKzt'],$p['priceFrom'],$p['priceTiers'],$p['minOrderQuantity']);
- return array_merge($p,club_prices($baseKzt,$p['categoryIds']??[],$rates,null,null,(string)($p['id']??'')));
+ $prices=club_prices($baseKzt,$p['categoryIds']??[],$rates,null,null,(string)($p['id']??''));
+ return array_merge($p,['priceFrom'=>$prices['priceFrom']]);
 }

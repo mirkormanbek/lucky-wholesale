@@ -18,23 +18,25 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  // 10 000 ₸ base, 25% judo markup → 12 500 ₸; tiers 5%/10% → 11 900 / 11 300 ₸; rubles at the NBK rate, 10 ₽ steps.
  const rub=k=>Math.round(k/fx.RUB/10)*10,fmt=n=>n.toLocaleString('ru-RU').replace(/ /g,' ');
  const outputs={home:(await text('/?currency=KZT')).body,product:(await text('/product/warehouse-club-test?currency=KZT')).body,productRub:(await text('/product/warehouse-club-test?currency=RUB')).body,wbProduct:(await text('/product/'+wb.id+'?currency=KZT')).body,wbApi:(await text('/wb-catalog.php')).body,warehouseApi:(await text('/warehouse-catalog.php')).body};
- const product=outputs.product;for(const v of ['12 500 ₸','от 10 шт. — 11 900 ₸','от 30 шт. — 11 300 ₸','от 5 шт.','дилерская цена по запросу'])assert(product.includes(v),'product page: '+v);
- assert(outputs.productRub.includes('≈ '+fmt(rub(12500))+' ₽'),'rubles '+rub(12500));
- const api=JSON.parse(outputs.warehouseApi).products.find(p=>p.id==='warehouse-club-test');assert.deepEqual(api.priceFrom,{KZT:12500,RUB:rub(12500),USD:Math.round(12500/fx.USD)});assert.deepEqual(api.priceTiers.map(t=>[t.min,t.KZT]),[[10,11900],[30,11300]]);
+ const product=outputs.product;// One public price (owner, 11.12.2026): "от X ₸ / ~Y ₽ за шт. при заказе от 5 шт.", no tiers, no dealer price.
+ for(const v of ['от 12 500 ₸ / ~'+fmt(rub(12500))+' ₽','Цена для клубов и тренеров','за шт. при заказе от 5 шт.','индивидуальный оптовый прайс','https://t.me/zoneoflucky'])assert(product.includes(v),'product page: '+v);
+ for(const v of ['11 900','11 300','от 10 шт.','от 30 шт.','дилерская цена','Дилерская цена','priceTiers'])assert(!product.includes(v),'product page shows '+v);
+ assert(outputs.productRub.includes('от 12 500 ₸ / ~'+fmt(rub(12500))+' ₽'),'rubles '+rub(12500));
+ const api=JSON.parse(outputs.warehouseApi).products.find(p=>p.id==='warehouse-club-test');assert.deepEqual(api.priceFrom,{KZT:12500,RUB:rub(12500),USD:Math.round(12500/fx.USD)});assert.equal(api.priceTiers,undefined,'no tiers in the API');
  const wbRecord=JSON.parse(outputs.wbApi).products.find(p=>p.id===wb.id);assert(wbRecord&&wbRecord.priceFrom.KZT%100===0&&wbRecord.priceFrom.KZT>17777,'WB club price '+JSON.stringify(wbRecord&&wbRecord.priceFrom));
  const boot=JSON.parse(outputs.home.match(/<script id="storefrontBootstrap" type="application\/json">([\s\S]*?)<\/script>/)[1]);assert.deepEqual(boot.products.find(p=>p.id==='warehouse-club-test').priceFrom.KZT,12500);assert.deepEqual(boot.pricing,{minimumQuantity:5,dealerQuantity:50});
  // Nothing private anywhere: no base fields, no percentages, no base prices.
  for(const [name,body] of Object.entries(outputs)){
-  for(const secret of ['priceFromKzt','categoryMarkupPercent','russiaSurchargePercent','volumeDiscountPercent','minOrderQuantity','17777','17 777'])assert(!body.includes(secret),name+' leaks '+secret);
+  for(const secret of ['priceTiers','11900','11 900','11300','11 300','priceFromKzt','categoryMarkupPercent','russiaSurchargePercent','volumeDiscountPercent','minOrderQuantity','17777','17 777'])assert(!body.includes(secret),name+' leaks '+secret);
   assert(!/(?:^|[^0-9 ])10 000 ₸|"KZT":10000\b|"price":10000\b/.test(body),name+' leaks the 10 000 ₸ base');
  }
  // No markup for the category and no default: the base price as before, without tiers.
  writeSettings({categoryMarkupPercent:{boxing:30},volumeDiscountPercent:{'10':5}});
- const plain=(await text('/product/warehouse-club-test?currency=KZT')).body;assert(plain.includes('от 10 000 ₸')&&!plain.includes('от 10 шт.'),'base without markup');
+ const plain=(await text('/product/warehouse-club-test?currency=KZT')).body;assert(plain.includes('от 10 000 ₸'),'base without markup');
  // Broken file (readable by others): prices hidden, base never shown.
  writeSettings({categoryMarkupPercent:{default:20}},0o644);
  const broken=(await text('/product/warehouse-club-test?currency=KZT')).body;assert(broken.includes('Цена по запросу')&&!broken.includes('10 000 ₸'),'broken file hides prices');
  const brokenApi=JSON.parse((await text('/warehouse-catalog.php')).body).products.find(p=>p.id==='warehouse-club-test');assert.equal(brokenApi.priceFrom,null);
- console.log('PASS club prices end to end: product page, catalog bootstrap, wb-catalog.php and warehouse-catalog.php show only finished tiered prices; no base price or percentages; no markup → base; broken file → prices hidden.');
+ console.log('PASS club prices end to end: product page, catalog bootstrap, wb-catalog.php and warehouse-catalog.php show one finished club price, no tiers or dealer price; no base price or percentages; no markup → base; broken file → prices hidden.');
 }finally{server.kill();fs.rmSync(work,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

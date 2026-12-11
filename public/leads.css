@@ -112,12 +112,14 @@
 .price-tiers{margin:4px 0 0;font-size:11px;line-height:1.45;color:#a9b0b6}
 .price-tiers[hidden]{display:none}
 .dialog-info .price-tiers,.product-page-tiers{margin:6px 0 0;font-size:14px;color:#c3c9cd}
-.dealer-button{display:block;width:100%;margin-top:8px;padding:8px 2px;border:0;border-top:1px dashed #30363a;background:none;color:#b7de2c;font:inherit;font-size:11px;font-weight:700;line-height:1.35;text-align:left;cursor:pointer}
-.dealer-button:hover{color:#d4f36a}
-.dealer-button[hidden]{display:none}
-.dialog-info .dealer-button{margin-top:12px;font-size:13px;text-align:center;border:1px solid #3a4046;border-radius:999px;padding:12px 16px}
-.product-page-dealer{margin-top:14px;padding:14px 16px;border:1px solid #3a4046;border-radius:14px;font-size:13px;text-align:center}
-.product-page-dealer:hover{border-color:#b7de2c}
+.partner-note{margin-top:12px;padding:12px 14px;border:1px solid #3a4046;border-radius:14px;color:#d6dbde;font-size:13px;line-height:1.45}
+.partner-note p{margin:0 0 10px}
+.partner-links{display:flex;gap:8px;flex-wrap:wrap}
+.partner-links a{flex:1 1 0;min-width:96px;padding:9px 12px;border-radius:999px;border:1px solid #b7de2c;color:#b7de2c;text-align:center;font-weight:700;text-decoration:none}
+.partner-links a:hover{background:#b7de2c;color:#111}
+.partner-compact{margin-top:8px;padding:8px 0 0;border:0;border-top:1px dashed #30363a;border-radius:0;font-size:11px}
+.partner-compact p{margin-bottom:6px}
+.partner-compact .partner-links a{padding:6px 8px;font-size:11px;min-width:0}
 .lead-dealer-note{margin:12px 0 0;padding:12px 14px;border:1px solid #4f6a18;border-radius:12px;background:#1a2410;color:#e6f5c4;font-size:13px;line-height:1.5}
 .lead-dealer-note[hidden],.lead-done .lead-dealer-note{display:none}
 
@@ -144,6 +146,21 @@
  .product-card .product-bottom{flex-direction:column;align-items:stretch}
  .product-card .add-button{width:100%;justify-content:center}
  .price-tiers{font-size:10.5px}
- .dealer-button{font-size:10.5px}
+ .partner-compact{font-size:10.5px}
 }
 .contact-channels .contact-wide{grid-column:1/-1}
+/* "Форма для клуба" page */
+.uniform-page{max-width:960px}
+.uniform-hero h1{margin:6px 0 10px}
+.uniform-lead{max-width:640px;color:#c3c9cd;font-size:16px;line-height:1.5}
+.uniform-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.uniform-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:28px 0;padding:0;list-style:none}
+.uniform-facts li{padding:16px;border:1px solid #3a4046;border-radius:14px}
+.uniform-facts b{display:block;color:#b7de2c;font-size:20px}
+.uniform-facts span{color:#c3c9cd;font-size:13px}
+.uniform-steps{display:grid;gap:12px;margin:12px 0 24px;padding:0;list-style:none}
+.uniform-steps li{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid #3a4046;border-radius:14px}
+.uniform-steps h3{margin:2px 0 4px;font-size:16px}.uniform-steps p{margin:0;color:#c3c9cd}
+.uniform-step-n{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#b7de2c;color:#111;font-weight:800}
+@media (max-width:640px){.uniform-facts{grid-template-columns:1fr}}
+.uniform-page .product-page-note a{color:#b7de2c}

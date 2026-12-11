@@ -112,6 +112,17 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  s=await state();assert.deepEqual(s.form.promo,s.promoDefaults,'read back');
  for(const bad of [{codes:[{code:'a!',aliases:[]}]},{discountPercent:90},{until:'2027-02-30'},{codes:[{code:'INSTA10',aliases:['insta 10']}]}]){const b=JSON.parse(JSON.stringify(s.form));Object.assign(b.promo,bad);assert.equal((await post('preview',{form:b,versions:s.versions})).status,400,JSON.stringify(bad));}
  f=JSON.parse(JSON.stringify(s.form));f.promo=null;r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200);assert(!('promoCodes' in readJson('retail-settings.json')),'promo switched off');
+ // ── Coach codes (retail) ──
+ s=await state();assert.equal(s.form.coaches,null,'no coach codes yet');assert.equal(s.coachDefaultPercent,5);
+ f=JSON.parse(JSON.stringify(s.form));f.promo=JSON.parse(JSON.stringify(s.promoDefaults));f.coaches={discountPercent:5,codes:[{code:' ivanov ',name:'Иван Тестов',club:'Клуб Тест',city:'Алматы',active:true},{code:'петров',name:'Пётр',club:'',city:'',active:false},{code:'',name:'',club:'',city:'',active:true}]};
+ p=await post('preview',{form:f,versions:s.versions});assert.equal(p.status,200,JSON.stringify(p.data));assert.equal(p.data.changedCount,0,'prices unchanged');
+ assert(p.data.summary.some(t=>t.includes('добавлен код IVANOV (Иван Тестов, Клуб Тест, Алматы)'))&&p.data.summary.some(t=>t.includes('ПЕТРОВ')&&t.includes('выключен')),p.data.summary.join('|'));
+ r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200,JSON.stringify(r.data));
+ rf=readJson('retail-settings.json');assert.deepEqual(rf.coachCodes,{discountPercent:5,codes:[{code:'IVANOV',name:'Иван Тестов',club:'Клуб Тест',city:'Алматы',active:true},{code:'ПЕТРОВ',name:'Пётр',club:'',city:'',active:false}]},'coach codes saved, blank row skipped');assert(rf.promoCodes,'promo kept');
+ s=await state();assert.equal(s.form.coaches.codes.length,2,'read back');
+ for(const bad of [{discountPercent:50},{codes:[{code:'a!',name:'',club:'',city:'',active:true}]},{codes:[{code:'IVANOV',active:true},{code:'ivanov',active:true}]},{codes:[{code:'INSTA10',active:true}]},{codes:[{code:'ИНСТА10',active:true}]}]){const b=JSON.parse(JSON.stringify(s.form));Object.assign(b.coaches,bad);assert.equal((await post('preview',{form:b,versions:s.versions})).status,400,JSON.stringify(bad));}
+ f=JSON.parse(JSON.stringify(s.form));f.coaches.codes[0].active=false;p=await post('preview',{form:f,versions:s.versions});assert(p.data.summary.some(t=>t.includes('IVANOV')&&t.includes('выключен')),p.data.summary.join('|'));
+ f=JSON.parse(JSON.stringify(s.form));f.coaches=null;f.promo=null;r=await post('save',{form:f,versions:s.versions});assert.equal(r.status,200);rf=readJson('retail-settings.json');assert(!('coachCodes' in rf)&&!('promoCodes' in rf),'coach program switched off');
  // Wholesale pages: neutral code instead of the internal WB article.
  const card=(await get('/product/'+judo.id+'?currency=KZT',null)).text;assert(card.includes('WB '+judo.id.slice(3))&&!card.includes(judo.article),'public article');
  // ── Visibility ──
@@ -192,6 +203,10 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    await pg.click('[data-tab=promo]');await pg.locator('.panel button.primary').click();await pg.waitForSelector('.promo-code');
    assert.equal(await pg.locator('.promo-code input').first().inputValue(),'TIKTOK10');assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll on promo');
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-promo.png'),fullPage:true});
+   await pg.click('[data-tab=coaches]');await pg.locator('.panel button.primary').click();await pg.waitForSelector('.coach-code');
+   await pg.locator('.coach-code input').first().fill('ivanov');assert.match(await pg.locator('#count, .bar').first().innerText().catch(()=>''),/./);
+   assert(await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal scroll on coaches');
+   if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-coaches.png'),fullPage:true});
    await pg.click('[data-tab=history]');await pg.waitForSelector('.hist');
    if(process.env.SHOT_DIR){const d=await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-Test-User':'owner'}});const dp=await d.newPage();await dp.goto(origin+'/prices/');await dp.waitForSelector('.cat input');await dp.screenshot({path:path.join(process.env.SHOT_DIR,'prices-desk-cats.png')});await d.close();}
    assert.deepEqual(errs,[],'no JS errors');
