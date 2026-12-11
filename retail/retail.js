@@ -19,24 +19,30 @@ try{const q=new URLSearchParams(location.search);for(const k of ['utm_source','u
 const dnt=navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true;
 if(/^[1-9][0-9]{0,11}$/.test(String(boot.metrikaId||''))&&!dnt){window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();const s=document.createElement('script');s.async=true;s.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(s);window.ym(Number(boot.metrikaId),'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:false});}
 const goal=name=>{if(window.ym&&boot.metrikaId&&!dnt)window.ym(Number(boot.metrikaId),'reachGoal',name);};
+// Links and buttons with data-goal (coach program, size guide) are Metrika goals.
+document.addEventListener('click',e=>{const g=e.target.closest?.('[data-goal]')?.dataset.goal;if(g&&/^[a-z0-9_]{1,40}$/.test(g))goal(g);});
 
 function save(){store.set('lucky-retail-cart',cart);const n=cart.reduce((a,l)=>a+l.qty,0);$('cartCount').textContent=n;$('cartButton').classList.toggle('has-items',n>0);}
 function add(id,qty=1,size='',color=''){const same=cart.find(l=>l.id===id&&l.size===size&&l.color===color);if(same)same.qty=Math.min(999,same.qty+qty);else cart.push({id,qty,size,color});save();toast(`Добавлено в корзину: ${products[id].t}`);}
 function total(){return cart.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);}
-// Promo code (checked by the server): {code, percent, option:'discount'|'belt'}. "Belt" only with an IJF kimono.
-let promo=boot.promo?store.get('lucky-retail-promo',null):null;if(promo&&!(promo.code&&promo.percent>0))promo=null;
+// One code per order, checked by the server: a promo code {kind:'promo', option:'discount'|'belt'} ("belt" only with
+// an IJF kimono) or a coach code {kind:'coach', option:'coach'} — the coach program discount. Never both.
+let promo=store.get('lucky-retail-promo',null);
+if(promo&&!(promo.code&&promo.percent>0&&(promo.kind==='coach'?boot.coach:boot.promo)))promo=null;
 const hasIjf=lines=>lines.some(l=>products[l.id]?.j);
-function promoFor(lines){if(!promo)return null;return {...promo,option:promo.option==='belt'&&boot.promo.belt&&hasIjf(lines)?'belt':'discount'};}
-const discountOf=(sum,pr)=>pr&&pr.option==='discount'?Math.round(sum*pr.percent/100):0;
+function promoFor(lines){if(!promo)return null;if(promo.kind==='coach')return {...promo,option:'coach'};return {...promo,kind:'promo',option:promo.option==='belt'&&boot.promo.belt&&hasIjf(lines)?'belt':'discount'};}
+const discountOf=(sum,pr)=>pr&&pr.option!=='belt'?Math.round(sum*pr.percent/100):0;
 const pct=v=>String(v).replace('.',',');
-function promoGoal(lines){const pr=promoFor(lines);if(pr)goal('promo_'+pr.code.toLowerCase());}
+// Promo codes: a goal per code (promo_insta10 …). Coach codes: one common goal; payouts are tracked by the manager.
+function promoGoal(lines){const pr=promoFor(lines);if(pr)goal(pr.kind==='coach'?'coach_code_order':'promo_'+pr.code.toLowerCase());}
 
 // The WhatsApp message: items, articles, options, sums; city, size and payment are agreed in the chat.
 function orderText(lines){
  const rows=lines.map((l,i)=>{const p=products[l.id],extra=[l.size&&'размер '+l.size,l.color&&'цвет '+l.color].filter(Boolean).join(', '),v=price(l.id);return `${i+1}. ${label(p)} — ${l.qty} шт.${extra?', '+extra:''} — ${v==null?'цена по запросу':money(v*l.qty)}`;});
  const sum=lines.reduce((a,l)=>a+(price(l.id)??0)*l.qty,0);
  const out=['Здравствуйте! Хочу заказать:',...rows],pr=promoFor(lines);
- if(pr&&pr.option==='discount'){const d=discountOf(sum,pr);out.push(`Сумма: ${money(sum)}`,`Промокод ${pr.code} — скидка ${pct(pr.percent)}%: −${money(d)}`,`Итого со скидкой: ${money(sum-d)}`);}
+ if(pr&&pr.option==='coach'){const d=discountOf(sum,pr);out.push(`Сумма: ${money(sum)}`,`Код тренера: ${pr.code} — скидка ${pct(pr.percent)}%: −${money(d)}`,`Итого со скидкой: ${money(sum-d)}`);}
+ else if(pr&&pr.option==='discount'){const d=discountOf(sum,pr);out.push(`Сумма: ${money(sum)}`,`Промокод ${pr.code} — скидка ${pct(pr.percent)}%: −${money(d)}`,`Итого со скидкой: ${money(sum-d)}`);}
  else{out.push(`Итого: ${money(sum)}`);if(pr)out.push(`Промокод ${pr.code} — пояс в подарок к кимоно IJF`);}
  out.push('Город, размер и оплату уточним в переписке.');
  const src=[utm.utm_source,utm.utm_campaign].filter(Boolean).join(' / ');if(src)out.push('Источник: '+src);
@@ -59,7 +65,7 @@ function renderCart(){
   li.append(img,info,qty,remove);list.append(li);});
  const sum=total(),pr=promoFor(cart),d=discountOf(sum,pr);$('cartTotal').textContent=money(sum-d);
  const disc=$('cartDiscount');disc.hidden=!pr;
- if(pr)disc.textContent=pr.option==='discount'?`Промокод ${pr.code}: скидка ${pct(pr.percent)}% — −${money(d)} (без скидки ${money(sum)})`:`Промокод ${pr.code}: пояс в подарок к кимоно IJF`;
+ if(pr)disc.textContent=pr.option==='coach'?`Код тренера ${pr.code}: скидка ${pct(pr.percent)}% — −${money(d)} (без скидки ${money(sum)})`:pr.option==='discount'?`Промокод ${pr.code}: скидка ${pct(pr.percent)}% — −${money(d)} (без скидки ${money(sum)})`:`Промокод ${pr.code}: пояс в подарок к кимоно IJF`;
  renderPromo();
  $('whatsappOrder').href=waLink(orderText(cart));
 }
@@ -67,19 +73,21 @@ function renderCart(){
 function promoStatus(text,kind){const st=$('promoStatus');if(!st)return;st.hidden=!text;st.textContent=text||'';st.className='promo-status'+(kind?' '+kind:'');}
 function renderPromo(){
  const box=$('promoChoice');if(!box)return;$('promoForm').hidden=!!promo;box.hidden=!promo;box.replaceChildren();if(!promo)return;
- const pr=promoFor(cart),ijf=boot.promo.belt&&hasIjf(cart);
- const head=document.createElement('p');head.className='promo-applied';head.textContent=`Промокод ${promo.code} принят. Выберите одно:`;box.append(head);
+ const pr=promoFor(cart),off=document.createElement('button');off.type='button';off.className='text-button';off.addEventListener('click',()=>{promo=null;store.set('lucky-retail-promo',null);promoStatus('');renderCart();});
+ const head=document.createElement('p');head.className='promo-applied';box.append(head);
+ if(pr.kind==='coach'){head.textContent=`Код тренера ${promo.code} принят: −${pct(promo.percent)}% на заказ. Не суммируется с другими акциями.`;off.textContent='Убрать код';box.append(off);return;}
+ const ijf=boot.promo.belt&&hasIjf(cart);head.textContent=`Промокод ${promo.code} принят. Выберите одно:`;
  const option=(value,text,disabled)=>{const l=document.createElement('label');l.className='promo-option';const r=document.createElement('input');r.type='radio';r.name='promoOption';r.value=value;r.checked=pr.option===value;r.disabled=!!disabled;
   r.addEventListener('change',()=>{promo.option=value;store.set('lucky-retail-promo',promo);renderCart();});l.append(r,' ',text);box.append(l);};
  option('discount',`−${pct(promo.percent)}% на заказ`);
  if(ijf)option('belt','Пояс в подарок к кимоно IJF');else if(boot.promo.belt){const n=document.createElement('p');n.className='muted small';n.textContent='Пояс в подарок — при заказе кимоно IJF.';box.append(n);}
- const off=document.createElement('button');off.type='button';off.className='text-button';off.textContent='Убрать промокод';off.addEventListener('click',()=>{promo=null;store.set('lucky-retail-promo',null);promoStatus('');renderCart();});box.append(off);
+ off.textContent='Убрать промокод';box.append(off);
 }
 $('promoForm')?.addEventListener('submit',async e=>{e.preventDefault();const input=$('promoCode'),code=input.value.trim();if(!code){input.focus();return;}
  const button=e.currentTarget.querySelector('button');button.disabled=true;promoStatus('Проверяем…');
  try{const r=await fetch('/promo.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyRetail'},body:JSON.stringify({code})});const data=await r.json().catch(()=>null);
   if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось проверить промокод. Попробуйте ещё раз.');
-  promo={code:data.code,percent:data.percent,option:'discount'};store.set('lucky-retail-promo',promo);input.value='';promoStatus('');goal('promo_applied');renderCart();
+  const kind=data.kind==='coach'?'coach':'promo';promo={kind,code:data.code,percent:data.percent,option:kind==='coach'?'coach':'discount'};store.set('lucky-retail-promo',promo);input.value='';promoStatus('');goal(kind==='coach'?'coach_code_applied':'promo_applied');renderCart();
  }catch(err){promoStatus(err.message,'error');}finally{button.disabled=false;}});
 function openCart(){renderCart();const d=$('cartDialog');if(!d.open)d.showModal();$('toast').hidden=true;}
 

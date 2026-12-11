@@ -15,6 +15,12 @@
       { "code": "EXAMPLE10", "aliases": ["ПРИМЕР10"] }
     ]
   },
+  "coachCodes": {
+    "discountPercent": 5,
+    "codes": [
+      { "code": "EXAMPLE", "name": "Имя тренера", "club": "Клуб", "city": "Город", "active": true }
+    ]
+  },
   "availability": {
     "showInStock": true,
     "onOrder": []

@@ -7,4 +7,7 @@ foreach([['phone'=>'123'],['phone'=>'+7hello7477806182'],['consent'=>false],['co
 $s=['attempts'=>[],'requests'=>[]];for($i=0;$i<5;$i++)lead_assert(lead_reserve($s,'ip','request'.$i,time())==='reserved');$before=$s;try{lead_reserve($s,'ip','sixth',time());throw new Exception('Rate limit failed');}catch(OverflowException $expected){}lead_assert($before===$s);
 $s['requests']['request0']['status']='delivered';lead_assert(lead_reserve($s,'ip','request0',time())==='delivered');lead_assert(count($s['attempts']['ip'])===5);
 $message=lead_message($p);foreach(['Тестовый клиент','+77477806182','Алматы','Казахстан','Тренер','Кимоно','20','Тест','Asia/Almaty','utm_source: test','http://localhost/product/wb-1'] as $text)lead_assert(strpos($message,$text)!==false);lead_assert(lead_almaty_time()->getOffset()===18000);
-echo "PASS field/phone/consent validation, 5-per-10-minute reservation, idempotency, complete Telegram message and Almaty UTC+5\n";
+// Leads from the "Форма для клуба" page carry the mark on the first line; others do not.
+lead_assert(strpos($message,'ФОРМА ДЛЯ КЛУБА')===false);$u=lead_message(array_merge($p,['page'=>'https://opt.luckysport.kz/club-uniform']));lead_assert(strpos($u,'ФОРМА ДЛЯ КЛУБА')===0);
+lead_assert(strpos(lead_message(array_merge($p,['page'=>'https://opt.luckysport.kz/club-uniform-x'])),'ФОРМА ДЛЯ КЛУБА')===false);
+echo "PASS field/phone/consent validation, 5-per-10-minute reservation, idempotency, complete Telegram message, «ФОРМА ДЛЯ КЛУБА» mark and Almaty UTC+5\n";

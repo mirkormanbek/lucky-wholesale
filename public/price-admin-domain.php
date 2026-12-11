@@ -67,7 +67,7 @@ function price_form(?array $opt,?array $retail,?array $vis=null): array {
  $o=$side($opt);$tiers=[];$raw=is_array($opt['volumeDiscountPercent']??null)?$opt['volumeDiscountPercent']:[];
  foreach(array_unique(array_merge(PRICE_TIER_KEYS,array_map('strval',array_keys($raw)))) as $k)$tiers[$k]=is_int($raw[$k]??null)||is_float($raw[$k]??null)?(float)$raw[$k]:null;
  $o['tiers']=$tiers;
- return ['opt'=>$o,'retail'=>$side($retail),'visibility'=>price_vis_form($vis),'promo'=>price_promo_form($retail)];
+ return ['opt'=>$o,'retail'=>$side($retail),'visibility'=>price_vis_form($vis),'promo'=>price_promo_form($retail),'coaches'=>price_coach_form($retail)];
 }
 
 // Retail promo codes as the page edits them (end date as a day; codes with their other spellings), or null.
@@ -75,6 +75,28 @@ function price_promo_form(?array $retail): ?array {
  $p=retail_promo_parse($retail['promoCodes']??null);if(!$p)return null;
  $d=(new DateTimeImmutable($p['until']))->setTimezone(new DateTimeZone('Asia/Almaty'));
  return ['until'=>$d->format('Y-m-d'),'discountPercent'=>$p['discountPercent'],'beltGift'=>$p['beltGift'],'codes'=>array_map(function($c){return ['code'=>$c['code'],'aliases'=>$c['aliases']];},$p['codes'])];
+}
+// Coach program (owner, 11.12.2026): discount and personal codes as the «Тренеры» tab edits them, or null.
+const PRICE_COACH_DEFAULT_PERCENT=5;
+function price_coach_form(?array $retail): ?array {
+ $c=retail_coach_parse($retail['coachCodes']??null);if(!$c)return null;
+ return ['discountPercent'=>$c['discountPercent'],'codes'=>$c['codes']];
+}
+function price_coach_apply($f,?array $promoCodes): ?array {
+ if($f===null)return null;if(!is_array($f))throw new PriceAdminError('Тренеры: неверные данные.');
+ $pct=price_number($f['discountPercent']??null,1,30,'Тренеры: скидка родителям');if($pct===null)throw new PriceAdminError('Тренеры: укажите скидку родителям, %.');
+ $promoKeys=[];foreach(($promoCodes?retail_promo_parse($promoCodes)['codes']:[]) as $p)foreach($p['keys'] as $k)$promoKeys[$k]=$p['code'];
+ $codes=[];$seen=[];$list=is_array($f['codes']??null)?$f['codes']:[];if(count($list)>500)throw new PriceAdminError('Тренеры: не больше 500 кодов.');
+ foreach($list as $c){
+  if(!is_array($c))throw new PriceAdminError('Тренеры: неверные данные.');
+  $code=retail_promo_key(trim((string)($c['code']??'')));if($code===''&&trim((string)($c['name']??''))==='')continue;
+  if(!retail_coach_code_ok($code))throw new PriceAdminError('Код тренера «'.$code.'»: только буквы и цифры, 3–20 знаков.');
+  if(isset($seen[$code]))throw new PriceAdminError('Код тренера «'.$code.'» указан дважды.');$seen[$code]=true;
+  if(isset($promoKeys[$code]))throw new PriceAdminError('Код тренера «'.$code.'» совпадает с промокодом '.$promoKeys[$code].'.');
+  $row=['code'=>$code];foreach(['name'=>80,'club'=>80,'city'=>60] as $k=>$max){$v=trim((string)($c[$k]??''));if(preg_match_all('/./us',$v)>$max)throw new PriceAdminError('Код тренера «'.$code.'»: слишком длинное поле.');$row[$k]=$v;}
+  $row['active']=($c['active']??true)!==false;$codes[]=$row;
+ }
+ return ['discountPercent'=>price_int_or_float($pct),'codes'=>$codes];
 }
 // The New Year promo agreed with the owner (11.12.2026): prefill for the «Промокоды» tab.
 const PRICE_PROMO_DEFAULTS=['until'=>'2027-01-07','discountPercent'=>10,'beltGift'=>true,'codes'=>[['code'=>'TIKTOK10','aliases'=>['ТИКТОК10']],['code'=>'INSTA10','aliases'=>['ИНСТА10']],['code'=>'THREADS10','aliases'=>['ТРЕДС10']]]];
@@ -124,6 +146,7 @@ function price_apply(?array $opt,?array $retail,?array $vis,array $form,array $k
   // Settings for products no longer in the catalog are kept (a product may come back); the page lists them.
   $data['productMarkupPercent']=$markups?:new stdClass();$data['manualPriceKzt']=$manual?:new stdClass();
   if($which==='retail'&&array_key_exists('promo',$form)){$pr=price_promo_apply($form['promo']);if($pr===null)unset($data['promoCodes']);else $data['promoCodes']=$pr;}
+  if($which==='retail'&&array_key_exists('coaches',$form)){$co=price_coach_apply($form['coaches'],$data['promoCodes']??null);if($co===null)unset($data['coachCodes']);else $data['coachCodes']=$co;}
   if($which==='opt'){
    $tiers=[];foreach(is_array($data['volumeDiscountPercent']??null)?$data['volumeDiscountPercent']:[] as $k=>$v)$tiers[(string)$k]=$v;
    foreach((array)($f['tiers']??[]) as $k=>$v){$k=(string)$k;if(!preg_match('/^[1-9][0-9]{0,5}$/D',$k))throw new PriceAdminError('Неверная ступень скидки.');$p=price_number($v,0,99,'Скидка от '.$k.' шт.');$tiers[$k]=$p===null?null:price_int_or_float($p);}
@@ -216,6 +239,17 @@ function price_summary(array $before,array $after): array {
   $desc=function($p){return 'до '.implode('.',array_reverse(explode('-',$p['until']))).', скидка '.price_pct($p['discountPercent']).', пояс к IJF '.($p['beltGift']?'да':'нет').', коды: '.implode(', ',array_map(function($c){return $c['code'].($c['aliases']?' ('.implode(', ',$c['aliases']).')':'');},$p['codes']));};
   $lines[]=!$pa?'Розница · промокоды включены: '.$desc($pb):(!$pb?'Розница · промокоды выключены':'Розница · промокоды: '.$desc($pb));
  }
+ $ca=json_decode(json_encode($before['coaches']??null),true);$cb=json_decode(json_encode($after['coaches']??null),true);
+ if($ca!=$cb){
+  if(!$cb)$lines[]='Розница · программа тренеров выключена';
+  else{
+   if(!$ca||!price_same($ca['discountPercent']??null,$cb['discountPercent']))$lines[]='Розница · скидка по коду тренера: '.price_pct($cb['discountPercent']);
+   $old=[];foreach($ca['codes']??[] as $c)$old[$c['code']]=$c;$new=[];foreach($cb['codes'] as $c)$new[$c['code']]=$c;
+   $who=function($c){return $c['code'].(($n=implode(', ',array_filter([$c['name'],$c['club'],$c['city']],'strlen')))!==''?' ('.$n.')':'');};
+   foreach($new as $k=>$c){if(!isset($old[$k]))$lines[]='Тренеры · добавлен код '.$who($c).($c['active']?'':' — выключен');elseif($old[$k]!=$c)$lines[]='Тренеры · код '.$who($c).': '.($old[$k]['active']!==$c['active']?($c['active']?'включён':'выключен'):'изменены данные');}
+   foreach($old as $k=>$c)if(!isset($new[$k]))$lines[]='Тренеры · удалён код '.$who($c);
+  }
+ }
  $lines=array_merge($lines,price_vis_summary(json_decode(json_encode($before['visibility']??price_vis_form(null)),true),json_decode(json_encode($after['visibility']??price_vis_form(null)),true)));
  return $lines;
 }
@@ -283,7 +317,7 @@ function price_state(): array {
  $categories=[];foreach($cat['categories'] as $c)if(isset($c['id']))$categories[]=['id'=>(string)$c['id'],'name'=>(string)($c['name']??$c['id']),'parentId'=>isset($c['parentId'])?(string)$c['parentId']:null,'sort'=>(int)($c['sort']??0)];
  $files=[];$versions=[];foreach(PRICE_FILES as $w=>$n){$versions[$w]=$cur[$w]['version'];$files[$w]=$cur[$w]['raw']===null&&!$cur[$w]['error']?'missing':($cur[$w]['error']?'broken':'ok');}
  return ['form'=>$form,'versions'=>$versions,'errors'=>array_values(array_filter([$cur['opt']['error'],$cur['retail']['error'],$cur['vis']['error']])),'files'=>$files,
-  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS];
+  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS,'coachDefaultPercent'=>PRICE_COACH_DEFAULT_PERCENT];
 }
 
 function price_read_all(): array {$out=[];foreach(array_keys(PRICE_FILES) as $w)$out[$w]=price_read($w);return $out;}

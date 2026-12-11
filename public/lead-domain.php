@@ -55,7 +55,9 @@ function lead_almaty_time(): DateTimeImmutable {
 function lead_message(array $p): string {
  $countries=['KZ'=>'Казахстан','RU'=>'Россия','OTHER'=>'Другое'];$roles=['club'=>'Клуб','school'=>'Спортшкола','shop'=>'Магазин','coach'=>'Тренер','other'=>'Другое','dealer'=>'Дилер (магазин / от 50 шт.)'];
  $line=fn($v)=>$v!==''?$v:'Не указано';
- $lines=[...($p['role']==='dealer'?['ДИЛЕР — запрос дилерской цены']:[]),'Новая оптовая заявка Lucky','Дата: '.lead_almaty_time()->format('d.m.Y H:i:s').' (Asia/Almaty, UTC+05:00)',
+ // Leads from the "Форма для клуба" page (kimono with the club logo) are marked on the first line (owner, 11.12.2026).
+ $uniform=preg_match('~^/club-uniform/?$~D',(string)(parse_url($p['page'],PHP_URL_PATH)??''))===1;
+ $lines=[...($uniform?['ФОРМА ДЛЯ КЛУБА — кимоно с логотипом клуба']:[]),...($p['role']==='dealer'?['ДИЛЕР — запрос дилерской цены']:[]),'Новая оптовая заявка Lucky','Дата: '.lead_almaty_time()->format('d.m.Y H:i:s').' (Asia/Almaty, UTC+05:00)',
  'Имя: '.$line($p['name']),'Телефон: '.$p['phone'],'Город: '.$line($p['city']),'Страна: '.($countries[$p['country']]??'Не указано'),'Клиент: '.($roles[$p['role']]??'Не указано'),
  'Интересует: '.$line($p['interest']),'Количество: '.$line($p['quantity']),'Комментарий: '.$line($p['comment']),'Согласие на обработку данных: получено','Страница: '.$p['page']];
  foreach($p['utm'] as $key=>$value)$lines[]=$key.': '.$value;

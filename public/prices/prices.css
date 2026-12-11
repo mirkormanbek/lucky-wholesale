@@ -98,3 +98,8 @@ h3{margin:4px 0 0}
  .diff td:nth-child(n+2){white-space:normal}
  dialog{width:100vw;max-width:100vw;max-height:100vh;height:100vh;border-radius:0;margin:0}
 }
+.card.coach-code{grid-template-columns:1fr 1.2fr 1.2fr 1fr auto auto;align-items:end}
+.card.coach-code label{display:grid;gap:4px;font-size:14px}.card.coach-code label span{color:var(--muted)}
+.card.coach-code .check{display:flex;gap:8px;align-items:center;white-space:nowrap}.card.coach-code .check input{width:22px;height:22px}
+.card.coach-code.off{opacity:.6}
+@media (max-width:760px){.card.coach-code{grid-template-columns:1fr 1fr}}

@@ -22,14 +22,14 @@ $badges=($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">П
 <section class="product-buy"><div class="badges"><?=$badges?></div><p class="product-brand"><?=re($p['brand'])?></p><h1><?=re($p['title'])?></h1><?php if($p['article']!==''):?><p class="muted">Артикул: <?=re($p['article'])?></p><?php endif;?>
 <p class="product-price big"<?=retail_price_attrs($p['price'])?>><?=re(retail_price_text($p['price'],$currency))?></p>
 
-<?php if($sizes):?><div class="option"><p>Размер <span class="muted">— можно выбрать позже</span></p><div class="chips" data-option="size"><?=$sizes?></div></div><?php endif;?>
+<?php if($sizes):?><div class="option"><p>Размер <span class="muted">— можно выбрать позже</span><?php if(retail_size_kind($p['categoryIds'])!==null):?> · <a href="#sizes">рост → размер</a><?php endif;?></p><div class="chips" data-option="size"><?=$sizes?></div></div><?php endif;?>
 <?php if($colors):?><div class="option"><p>Цвет <span class="muted">— по желанию</span></p><div class="chips" data-option="color"><?=$colors?></div></div><?php endif;?>
 <?php if($p['price']):?><div class="buy-row"><div class="qty" aria-label="Количество"><button type="button" data-qty="-1" aria-label="Меньше">−</button><input id="qty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="Количество"><button type="button" data-qty="1" aria-label="Больше">+</button></div><button class="button add-to-cart" type="button" data-add="<?=re($p['id'])?>" data-with-options>В корзину</button></div>
 <a id="buyWhatsapp" class="button button-whatsapp" href="https://wa.me/<?=re($c['whatsapp'])?>" target="_blank" rel="noopener" data-buy="<?=re($p['id'])?>">Купить в WhatsApp</a>
 <?php else:?><a class="button button-whatsapp" href="https://wa.me/<?=re($c['whatsapp'])?>?text=<?=rawurlencode('Здравствуйте! Подскажите цену: '.$p['title'].($p['article']!==''?' ('.$p['article'].')':''))?>" target="_blank" rel="noopener">Узнать цену в WhatsApp</a><?php endif;?>
 <?=retail_terms(true)?>
 <h2>Описание</h2><p class="description"><?=nl2br(re($description))?></p>
-<?php if($p['sizes']):?><h2>Размеры</h2><p class="muted"><?=re(implode(', ',$p['sizes']))?></p><?php endif;?>
+<?php if(($sizeBlock=retail_size_block($p))!==''):?><?=$sizeBlock?><?php elseif($p['sizes']):?><h2>Размеры</h2><p class="muted"><?=re(implode(', ',$p['sizes']))?></p><?php endif;?>
 </section></div>
 <?=retail_wholesale_banner()?>
 </main>

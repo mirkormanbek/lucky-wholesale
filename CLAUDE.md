@@ -39,6 +39,7 @@
 ## Команды
 
 - Сборка витрины: `node scripts/build-storefront.mjs` (нужен PHP в PATH или `PHP_BIN`).
+- PDF «Измерь рост ребёнка» после изменения таблиц размеров (`retail/sizes-data.php`): `node scripts/build-size-pdf.mjs`.
 - Локальный запуск: `php -S 127.0.0.1:4235 -t public scripts/dev-router.php`.
 - Тесты: `php tests/leads-domain.test.php`, `php tests/lead-settings.test.php`, `php tests/club-pricing.test.php`, `node tests/category-refine.test.cjs`, `node tests/club-pricing-integration.cjs`, `node tests/leads-integration.cjs` (браузер: `RUN_BROWSER_TESTS=1`), `php tests/retail-pricing.test.php`, `node tests/retail-integration.cjs`, `node tests/price-admin-integration.cjs` (браузер: `RUN_BROWSER_TESTS=1`).
 - Условия опта (минимальный заказ, оплата, склады) — `public/site-config.php`.

@@ -15,8 +15,8 @@ if(form){
  let dealerManual=false,dealerAuto=false,roleByHand=false;
  function dealer(){
   const role=form.elements.role,on=(dealerManual||dealerAuto)&&!(roleByHand&&role.value!=='dealer');dialog?.classList.toggle('is-dealer',on);
-  if(title)title.textContent=on?'Дилерская цена':'Ваша заявка';
-  if(dealerNote){dealerNote.hidden=!on;dealerNote.textContent=dealerManual?`Дилерская цена — для магазинов и заказов от ${dealerQty} шт. Менеджер пришлёт условия.`:`От ${dealerQty} шт. — дилерская цена, отметим в заявке.`;}
+  if(title)title.textContent=on?'Индивидуальный оптовый прайс':'Ваша заявка';
+  if(dealerNote){dealerNote.hidden=!on;dealerNote.textContent=dealerManual?`Магазинам, дилерам и заказам от ${dealerQty} шт. — индивидуальный оптовый прайс. Менеджер пришлёт его.`:`От ${dealerQty} шт. — индивидуальный оптовый прайс, отметим в заявке.`;}
   if(roleByHand)return;if(on&&role.value!=='dealer'){role.value='dealer';renew();}else if(!on&&role.value==='dealer'){role.value='';renew();}
  }
  function autoDealer(quantity){dealerAuto=Number(quantity)>=dealerQty;dealer();}

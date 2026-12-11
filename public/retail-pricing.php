@@ -10,7 +10,7 @@ const RETAIL_SETTINGS_FILE='retail-settings.json';
 // Parsed retail settings. state: missing (no file), ok, broken. Without a usable file retail prices are hidden.
 function retail_settings_parse(?array $data): array {
  if($data===null)return ['state'=>'missing'];
- foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','productMarkupPercent','manualPriceKzt','promo','promoCodes','availability'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown retail setting');
+ foreach(array_keys($data) as $key)if(!in_array($key,['categoryMarkupPercent','productMarkupPercent','manualPriceKzt','promo','promoCodes','coachCodes','availability'],true)&&strpos((string)$key,'_')!==0)throw new RuntimeException('Unknown retail setting');
  [$markup,$default]=price_markups($data['categoryMarkupPercent']??[],'categoryMarkupPercent');
  $product=price_product_markups($data['productMarkupPercent']??[]);$manual=price_manual($data['manualPriceKzt']??[]);
  $promo=$data['promo']??true;if(!is_bool($promo))throw new RuntimeException('promo must be true or false');
@@ -18,7 +18,7 @@ function retail_settings_parse(?array $data): array {
  $show=$availability['showInStock']??true;if(!is_bool($show))throw new RuntimeException('availability.showInStock must be true or false');
  $out=$availability['onOrder']??[];if(!is_array($out)||count($out)>2000)throw new RuntimeException('availability.onOrder must be a list');
  $onOrder=[];foreach($out as $id){if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,120}$/D',$id))throw new RuntimeException('availability.onOrder entry invalid');$onOrder[$id]=true;}
- return ['state'=>'ok','markup'=>$markup,'default'=>$default,'product'=>$product,'manual'=>$manual,'promo'=>$promo,'promoCodes'=>retail_promo_parse($data['promoCodes']??null),'showInStock'=>$show,'onOrder'=>$onOrder];
+ return ['state'=>'ok','markup'=>$markup,'default'=>$default,'product'=>$product,'manual'=>$manual,'promo'=>$promo,'promoCodes'=>retail_promo_parse($data['promoCodes']??null),'coachCodes'=>retail_coach_parse($data['coachCodes']??null),'showInStock'=>$show,'onOrder'=>$onOrder];
 }
 
 // Promo codes (owner's page /prices/, tab «Промокоды»):
@@ -44,7 +44,9 @@ function retail_promo_parse($raw): ?array {
 }
 // What a typed code is compared by: capitals, no spaces or dashes, Ё = Е.
 function retail_promo_key(string $s): string {
- $s=function_exists('mb_strtoupper')?mb_strtoupper($s,'UTF-8'):strtoupper($s);
+ // Without mbstring on the host, Cyrillic letters are capitalised by a fixed table.
+ static $cyr=null;if($cyr===null){$cyr=array_combine(preg_split('//u','абвгдеёжзийклмнопрстуфхцчшщъыьэюя',-1,PREG_SPLIT_NO_EMPTY),preg_split('//u','АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ',-1,PREG_SPLIT_NO_EMPTY));}
+ $s=function_exists('mb_strtoupper')?mb_strtoupper($s,'UTF-8'):strtr(strtoupper($s),$cyr);
  return str_replace('Ё','Е',(string)preg_replace('/[\s\-_.]+/u','',$s));
 }
 // Active promo (settings ok, promo switch on, codes present, end date not passed) or null.
@@ -57,6 +59,38 @@ function retail_promo(?int $now=null): ?array {
 function retail_promo_match(string $input,?array $promo=null): ?array {
  $promo=$promo??retail_promo();if(!$promo||strlen($input)>100)return null;$k=retail_promo_key($input);
  foreach($promo['codes'] as $c)if(in_array($k,$c['keys'],true))return $c;
+ return null;
+}
+// Coach codes (owner, 11.12.2026; page /prices/, tab «Тренеры»): a parent types the coach's personal code in the cart
+// and gets a discount on the order. Never combined with a promo code: the cart holds one code. Names, clubs and cities
+// stay in the private file and reach only the manager's Telegram message, never the page.
+//   {"discountPercent":5,"codes":[{"code":"IVANOV","name":"…","club":"…","city":"…","active":true}]}
+function retail_coach_parse($raw): ?array {
+ if($raw===null)return null;if(!is_array($raw))throw new RuntimeException('coachCodes must be an object');
+ foreach(array_keys($raw) as $k)if(!in_array($k,['discountPercent','codes'],true)&&strpos((string)$k,'_')!==0)throw new RuntimeException('Unknown coachCodes setting');
+ $pct=$raw['discountPercent']??null;if(!is_int($pct)&&!is_float($pct)||$pct<1||$pct>30)throw new RuntimeException('coachCodes.discountPercent must be 1..30');
+ $codes=$raw['codes']??[];if(!is_array($codes)||count($codes)>500)throw new RuntimeException('coachCodes.codes must be a list');
+ $out=[];$seen=[];
+ foreach($codes as $c){
+  if(!is_array($c)||!is_string($c['code']??null)||!retail_coach_code_ok($c['code']))throw new RuntimeException('coach code must be 3-20 capitals/digits');
+  if(isset($seen[$c['code']]))throw new RuntimeException('coach code repeated');$seen[$c['code']]=true;
+  $row=['code'=>$c['code']];foreach(['name'=>80,'club'=>80,'city'=>60] as $f=>$max){$v=$c[$f]??'';if(!is_string($v)||!preg_match('//u',$v)||preg_match_all('/./us',$v)>$max)throw new RuntimeException('coach '.$f.' invalid');$row[$f]=$v;}
+  $active=$c['active']??true;if(!is_bool($active))throw new RuntimeException('coach active must be true or false');$row['active']=$active;
+  $out[]=$row;
+ }
+ return ['discountPercent'=>$pct+0,'codes'=>$out];
+}
+// A coach code as stored: the typed form (retail_promo_key) of 3-20 Latin or Cyrillic capitals and digits.
+function retail_coach_code_ok(string $code): bool {return retail_promo_key($code)===$code&&preg_match('/^[A-Z0-9А-Я]{3,20}$/uD',$code)===1;}
+// Coach program with at least one active code (settings ok), or null. Does not depend on the promo switch or dates.
+function retail_coaches(): ?array {
+ $s=retail_settings();$c=$s['coachCodes']??null;
+ if(($s['state']??'')!=='ok'||!$c)return null;$active=array_values(array_filter($c['codes'],fn($x)=>$x['active']));
+ return $active?['discountPercent'=>$c['discountPercent'],'codes'=>$active]:null;
+}
+function retail_coach_match(string $input,?array $coaches=null): ?array {
+ $coaches=$coaches??retail_coaches();if(!$coaches||strlen($input)>100)return null;$k=retail_promo_key($input);
+ foreach($coaches['codes'] as $c)if($c['code']===$k)return $c;
  return null;
 }
 // "до 7 января" for the end date (Almaty time).
