@@ -30,16 +30,35 @@ async function api(action,body){
 const byId={},catById={},children={};
 function index(){
  for(const k of Object.keys(byId))delete byId[k];for(const k of Object.keys(catById))delete catById[k];for(const k of Object.keys(children))delete children[k];
- for(const p of S.products)byId[p.id]=p;for(const c of S.categories){catById[c.id]=c;(children[c.parentId||'']=children[c.parentId||'']||[]).push(c);}
+ for(const p of S.products){if(Array.isArray(p.tiers))p.tiers={};byId[p.id]=p;}for(const c of S.categories){catById[c.id]=c;(children[c.parentId||'']=children[c.parentId||'']||[]).push(c);}
  for(const list of Object.values(children))list.sort((a,b)=>a.sort-b.sort||a.name.localeCompare(b.name,'ru'));
 }
 // Effective category markup for a side, walking up the parents; then "default".
 function catMarkup(side,ids){for(let id of ids){const seen={};while(id&&!seen[id]){seen[id]=1;const v=draft[side].categories[id];if(v!==undefined&&v!==null)return {v,from:catById[id]?catById[id].name:id};id=catById[id]?catById[id].parentId:null;}}return draft[side].default!==null&&draft[side].default!==undefined?{v:draft[side].default,from:'по умолчанию'}:null;}
-function estimate(side,p,clubKzt){
- const own=draft[side].products[p.id];let v=null;
- if(own&&own.price!==undefined)v=own.price;else{const m=own&&own.markup!==undefined?own.markup:(catMarkup(side,p.cats)||{}).v;if(p.base!==null&&m!==undefined&&m!==null)v=round100(p.base*(1+m/100));else if(side==='opt'&&p.base!==null&&m===undefined)v=p.base;}
- return v;
+// Live estimates from the draft — the same rules as the server (club-pricing.php, retail-pricing.php):
+// opt = exact price, or base × (1 + markup), to 100 ₸; tiers from it; no markup at all → the base, without tiers.
+// Retail = exact price, or base × (1 + markup), to 100 ₸; never below the club price (then the club price is shown).
+function calc(side,p){
+ const own=draft[side].products[p.id];let v=null,priced=false;
+ if(own&&own.price!==undefined){v=own.price;priced=true;}
+ else{const m=own&&own.markup!==undefined?own.markup:(catMarkup(side,p.cats)||{}).v;if(p.base!==null&&m!==undefined&&m!==null){v=round100(p.base*(1+m/100));priced=true;}else if(side==='opt'&&p.base!==null&&m===undefined)v=p.base;}
+ return {v,priced};
 }
+function optNow(p){
+ const {v,priced}=calc('opt',p);if(v===null)return {kzt:null,tiers:[]};
+ const tiers=priced?Object.keys(draft.opt.tiers).map(Number).sort((a,b)=>a-b).filter(k=>draft.opt.tiers[k]!==null&&draft.opt.tiers[k]!==undefined).map(k=>({min:k,kzt:round100(v*(1-draft.opt.tiers[k]/100))})):[];
+ return {kzt:v,tiers};
+}
+function retailNow(p,club){const own=calc('retail',p).v;if(own===null)return {kzt:null,own:null,floored:false};return club!==null&&own<club?{kzt:club,own,floored:true}:{kzt:own,own,floored:false};}
+const rubOpt=k=>k===null||!S.rates||!S.rates.RUB?null:Math.round(k*(1+(S.surcharge||0)/100)/S.rates.RUB/10)*10;
+const rubRetail=k=>k===null||!S.rates||!S.rates.RUB?null:Math.round(k/S.rates.RUB/10)*10;
+const rub=v=>v===null?'':Math.round(v).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₽';
+const num0=v=>Math.round(v).toLocaleString('ru-RU').replace(/ | /g,' ');
+// "было → станет" in one line; the changed part is marked for colour.
+function wasNow(label,was,now,fmt){fmt=fmt||money;const same=JSON.stringify(was)===JSON.stringify(now);return h('span',{class:same?'':'chg'},label?label+' ':'',same?fmt(now):[fmt(was),' → ',h('b',{},fmt(now))]);}
+const range=list=>{const v=list.filter(x=>x!==null);if(!v.length)return null;const a=Math.min(...v),b=Math.max(...v);return a===b?[a]:[a,b];};
+const rangeText=(r,sign)=>r===null?'нет цены':r.length===1?num0(r[0])+' '+sign:'от '+num0(r[0])+' до '+num0(r[1])+' '+sign;
+const tiersText=(kzt,t)=>kzt===null?'нет цены':'от '+S.minimumQuantity+' шт. '+money(kzt)+t.map(x=>' / от '+x.min+' — '+money(x.kzt)).join('');
 function changes(){
  let n=0;for(const side of ['opt','retail']){const a=orig[side],b=draft[side];if(a.default!==b.default)n++;
   for(const k of new Set([...Object.keys(a.categories),...Object.keys(b.categories)]))if(a.categories[k]!==b.categories[k])n++;
@@ -55,7 +74,9 @@ const num=s=>{s=String(s).trim().replace(/\s/g,'').replace(',','.');if(s==='')re
 // Inputs update the draft and the hints around them in place (no full redraw: the phone keyboard stays open).
 function pctInput(value,hint,onset,label,after){
  const i=h('input',{type:'number',step:'any',inputmode:'decimal',value:value===null||value===undefined?'':String(value),placeholder:hint,'aria-label':label});
- i.addEventListener('change',()=>{const v=num(i.value);if(Number.isNaN(v)){i.classList.add('bad');return;}i.classList.remove('bad');onset(v);refreshBar();if(after)after();});return i;
+ // Every key press recalculates the hints (input), not only on leaving the field; the page is not redrawn.
+ const apply=()=>{const v=num(i.value);if(Number.isNaN(v)){i.classList.add('bad');return;}i.classList.remove('bad');onset(v);refreshBar();if(after)after();};
+ i.addEventListener('input',apply);i.addEventListener('change',apply);return i;
 }
 
 function renderCats(){
@@ -63,7 +84,9 @@ function renderCats(){
  box.append(h('p',{class:'muted',text:'Наценка к базовой цене, %. Число рядом с названием — сколько товаров; нажмите, чтобы открыть их и задать отдельным товарам свою наценку. Жирное число — задано для этой категории. Серое — наследуется от родительской категории (или «по умолчанию»); впишите число, чтобы задать своё, сотрите — чтобы снова наследовать.'}));
  const search=h('input',{type:'search',placeholder:'Найти категорию',value:catQuery,class:'search'});search.addEventListener('input',()=>{catQuery=search.value;draw();});box.append(search);
  const list=h('div',{class:'cats'});box.append(list);
- const counts={};for(const p of S.products){const seen={};for(let id of p.cats.slice(0,1)){while(id&&!seen[id]){seen[id]=1;counts[id]=(counts[id]||0)+1;id=catById[id]?catById[id].parentId:null;}}}
+ const counts={},members={};for(const p of S.products){const seen={};for(let id of p.cats.slice(0,1)){while(id&&!seen[id]){seen[id]=1;counts[id]=(counts[id]||0)+1;(members[id]=members[id]||[]).push(p);id=catById[id]?catById[id].parentId:null;}}}
+ // Products the "default" markup applies to (no markup of their own and none from a category), per side.
+ const byDefault=side=>S.products.filter(p=>!draft[side].products[p.id]&&(catMarkup(side,p.cats)||{}).from==='по умолчанию');
  const head=()=>h('div',{class:'cat head'},h('span',{},'Категория'),h('span',{},'Опт %'),h('span',{},'Розница %'));
  const row=(c,depth)=>{
   const cell=side=>{
@@ -72,18 +95,37 @@ function renderCats(){
    hints.push(hint);hint();return i;};
   const open=h('button',{type:'button',class:'count',title:'Показать товары категории',text:String(counts[c.id]||0)});open.addEventListener('click',()=>{catFilter=c.id;query='';filter='all';tab='products';render();window.scrollTo(0,0);});
   const name=h('span',{class:'name'},depth?h('i',{class:'branch'},'└ '):'',c.name,' ',counts[c.id]?open:h('small',{},'0'));name.style.paddingLeft=(Math.max(0,depth-1)*16)+'px';
-  return h('div',{class:'cat'+(depth?'':' root')},name,cell('opt'),cell('retail'));
+  const prev=h('div',{class:'catprev'});if(counts[c.id]){hints.push(()=>preview(prev,members[c.id],members[c.id]));}
+  return h('div',{class:'cat'+(depth?'':' root')},name,cell('opt'),cell('retail'),prev);
  };
  let hints=[];const update=()=>hints.forEach(f=>f());
  function draw(){hints=[];list.replaceChildren(head());
   const def=side=>{const i=pctInput(draft[side].default,'—',v=>{draft[side].default=v;},'По умолчанию',update);hints.push(()=>i.classList.toggle('changed',(orig[side].default??null)!==(draft[side].default??null)));return i;};
-  list.append(h('div',{class:'cat root def'},h('span',{class:'name'},'По умолчанию',h('small',{},' все остальные')),def('opt'),def('retail')));
+  const dprev=h('div',{class:'catprev'});hints.push(()=>preview(dprev,byDefault('opt'),byDefault('retail')));
+  list.append(h('div',{class:'cat root def'},h('span',{class:'name'},'По умолчанию',h('small',{},' все остальные')),def('opt'),def('retail'),dprev));
   const q=catQuery.trim().toLowerCase();
   const walk=(parent,depth)=>{for(const c of children[parent]||[]){if(!q||c.name.toLowerCase().includes(q)||c.id.includes(q))list.append(row(c,q?0:depth));walk(c.id,depth+1);}};walk('',0);update();
  }
  draw();return box;
 }
 
+// Example prices under a category row: wholesale and retail range of its products, and its best seller with the
+// wholesale tiers, ≈ rubles and retail. "было → станет" while the draft differs from the saved prices.
+function preview(box,optList,retList){
+ box.replaceChildren();const all=[...new Set([...optList,...retList])];if(!all.length){box.append(h('span',{class:'muted'},'нет товаров'));return;}
+ const o=new Map(),r=new Map();for(const p of all){const x=optNow(p);o.set(p.id,x);r.set(p.id,retailNow(p,x.kzt));}
+ const lines=[];
+ if(all.length>1){
+  if(optList.length){const was=range(optList.map(p=>p.opt)),now=range(optList.map(p=>o.get(p.id).kzt)),rr=range(optList.map(p=>rubOpt(o.get(p.id).kzt)));lines.push(h('div',{},wasNow('Опт от '+S.minimumQuantity+' шт.:',was,now,x=>rangeText(x,'₸')),rr?' · ≈ '+rangeText(rr,'₽'):''));}
+  if(retList.length){const was=range(retList.map(p=>p.retail)),now=range(retList.map(p=>r.get(p.id).kzt));lines.push(h('div',{},wasNow('Розница:',was,now,x=>rangeText(x,'₸'))));}
+ }
+ const top=all.slice().sort((a,b)=>(a.pop??1e9)-(b.pop??1e9)||a.title.localeCompare(b.title,'ru'))[0],to=o.get(top.id),tr=r.get(top.id);
+ const title=top.title.length>48?top.title.slice(0,46)+'…':top.title;
+ lines.push(h('div',{class:'top'},h('span',{class:'muted'},(all.length>1&&top.pop!==null?'Самый продаваемый — ':'')+title+': '),
+  wasNow('опт',{k:top.opt,t:top.tiers},{k:to.kzt,t:Object.fromEntries(to.tiers.map(x=>[String(x.min),x.kzt]))},x=>tiersText(x.k,Object.entries(x.t).map(([m,k])=>({min:m,kzt:k})))),
+  to.kzt!==null?' · ≈ '+rub(rubOpt(to.kzt)):'',' · ',wasNow('розница',top.retail,tr.kzt),tr.floored?h('span',{class:'warn'},' (ниже клубной — будет клубная)'):''));
+ box.append(...lines);
+}
 function productEditor(p,side,refresh){
  const own=draft[side].products[p.id];const mode=own?(own.price!==undefined?'price':'markup'):'cat';
  const catOpt=h('option',{value:'cat'});
@@ -91,13 +133,19 @@ function productEditor(p,side,refresh){
  const input=h('input',{type:'text',inputmode:'decimal',value:own?String(own.price!==undefined?own.price:own.markup):'','aria-label':(side==='opt'?'Опт':'Розница')+': значение'});
  const line=h('small',{}),box=h('div',{class:'edit'},h('b',{},side==='opt'?'Опт':'Розница'),h('div',{class:'row'},sel,input),line);
  const set=()=>{const m=sel.value;if(m==='cat')delete draft[side].products[p.id];else{const v=num(input.value);if(v===null||Number.isNaN(v)){input.classList.toggle('bad',v!==null);delete draft[side].products[p.id];}else{input.classList.remove('bad');draft[side].products[p.id]=m==='price'?{price:Math.round(v)}:{markup:v};}}refreshBar();refresh();};
- sel.addEventListener('change',()=>{if(sel.value==='cat')input.value='';set();if(sel.value!=='cat')input.focus();});input.addEventListener('change',set);
+ sel.addEventListener('change',()=>{if(sel.value==='cat')input.value='';set();if(sel.value!=='cat')input.focus();});input.addEventListener('input',set);input.addEventListener('change',set);
  const update=()=>{
   const cm=catMarkup(side,p.cats);catOpt.textContent='как у категории'+(cm?' ('+pct(cm.v)+')':'');
   input.hidden=sel.value==='cat';input.placeholder=sel.value==='price'?'например 25000':'например 45';
-  const optEst=estimate('opt',p),est=estimate(side,p),low=side==='retail'&&est!==null&&optEst!==null&&est<optEst;
-  line.className=low?'warn':'muted';
-  line.textContent=est===null?'цены не будет («цена по запросу»)':side==='opt'?'≈ '+money(est)+' от '+S.minimumQuantity+' шт.':low?'≈ '+money(est)+' — ниже клубной, на сайте будет '+money(optEst):'≈ '+money(est);
+  const o=optNow(p),r=retailNow(p,o.kzt),low=side==='retail'&&r.floored;
+  line.className=low?'warn':'muted';line.replaceChildren();
+  if(side==='opt'){
+   if(o.kzt===null)line.append('цены не будет («цена по запросу»)');
+   else line.append('≈ ',wasNow('',{k:p.opt,t:p.tiers},{k:o.kzt,t:Object.fromEntries(o.tiers.map(x=>[String(x.min),x.kzt]))},x=>tiersText(x.k,Object.entries(x.t).map(([m,k])=>({min:m,kzt:k})))),' · ≈ ',rub(rubOpt(o.kzt)));
+  }else{
+   if(r.kzt===null)line.append('цены не будет («цена по запросу»)');
+   else{line.append('≈ ',wasNow('',p.retail,r.kzt),' · ≈ ',rub(rubRetail(r.kzt)));if(low)line.append(h('br'),'своя '+money(r.own)+' — ниже клубной, на сайте будет клубная '+money(o.kzt));}
+  }
   box.classList.toggle('changed',JSON.stringify(orig[side].products[p.id]||null)!==JSON.stringify(draft[side].products[p.id]||null));
  };
  return {box,update};

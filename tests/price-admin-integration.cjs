@@ -173,9 +173,26 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  file('visibility-settings.json','{broken');assert.equal((await get('/product/warehouse-price-twin',null)).status,200,'broken visibility file hides nothing');
  s=await state();assert.equal(s.files.vis,'broken');file('visibility-settings.json',visFile);
  if(process.env.RUN_BROWSER_TESTS==='1'){
+  // The browser part starts from the owner's current retail settings (the node part above left per-product prices).
+  file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:['wb-1']}});
   const {chromium,devices}=require('playwright');const browser=await chromium.launch();
   try{const ctx=await browser.newContext({...devices['iPhone 13'],extraHTTPHeaders:{'X-Test-User':'owner'}});const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
    await pg.goto(origin+'/prices/');await pg.waitForSelector('.cat input');
+   // Live estimates (owner, 11.12.2026): typing 105 into «Розница %» for judo shows the new kimono price at once —
+   // on every key, before leaving the field and without saving; the keyboard stays (the field keeps focus).
+   const judoRow=pg.locator('.cat',{has:pg.locator('input[aria-label="Розница Дзюдо"]')});const prevText=()=>judoRow.locator('.catprev').innerText();
+   let pv=(await prevText()).replace(/\s+/g,' ');assert(pv.includes('31 900')&&pv.includes('30 000')&&pv.includes('28 100')&&pv.includes('Розница')&&pv.includes('₽')&&!pv.includes('→'),'judo row example: '+pv);const savedRetail=await pg.locator('input[aria-label="Розница Дзюдо"]').inputValue();
+   const rj=pg.locator('input[aria-label="Розница Дзюдо"]');await rj.focus();await rj.press('Control+A');await rj.pressSequentially('105');
+   pv=(await prevText()).replace(/\s+/g,' ');assert(/→ (от [0-9 ]+ до )?45 100 ₸/.test(pv.replace(/\u00a0/g,' ')),'live retail 22 000 × 2,05 = 45 100: '+pv);assert(await judoRow.locator('.chg').count()>0,'changed part marked');
+   assert(await rj.evaluate(e=>document.activeElement===e),'field keeps focus (keyboard open)');
+   assert.equal(await pg.locator('.catprev .chg').filter({hasText:'нет цены → нет цены'}).count(),0,'no false changes for products without a price');
+   if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-live.png')});
+   await rj.press('Control+A');await rj.pressSequentially(savedRetail);assert(!(await prevText()).includes('→'),'back to the saved value');
+   // Products tab: the hint follows each key too, with tiers, rubles and the "below the club price" warning.
+   await pg.click('[data-tab=products]');await pg.locator('input.search').fill(judo.article);await pg.waitForSelector('.card .edit');
+   const ed=pg.locator('.card .edit').nth(1);await ed.locator('select').selectOption('price');const pin=ed.locator('input');await pin.pressSequentially('20000');
+   const warn=(await ed.locator('small').innerText()).replace(/\s+/g,' ');assert(warn.includes('ниже клубной')&&warn.includes('31 900'),'instant below-club warning: '+warn);
+   await ed.locator('select').selectOption('cat');await pg.click('[data-tab=cats]');await pg.waitForSelector('.cat input');
    const judoInput=pg.locator('input[aria-label="Опт Дзюдо"]');assert.equal(await judoInput.inputValue(),'45');
    await judoInput.fill('47');await judoInput.press('Tab');await pg.waitForSelector('#bar:not([hidden])');assert((await pg.textContent('#barText')).includes('Изменений: 1'));
    if(process.env.SHOT_DIR)await pg.screenshot({path:path.join(process.env.SHOT_DIR,'prices-mob-cats.png')});

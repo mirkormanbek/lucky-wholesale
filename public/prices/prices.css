@@ -103,3 +103,10 @@ h3{margin:4px 0 0}
 .card.coach-code .check{display:flex;gap:8px;align-items:center;white-space:nowrap}.card.coach-code .check input{width:22px;height:22px}
 .card.coach-code.off{opacity:.6}
 @media (max-width:760px){.card.coach-code{grid-template-columns:1fr 1fr}}
+/* Live example prices under a category row */
+.catprev{grid-column:1/-1;font-size:12.5px;line-height:1.45;color:var(--ink);padding:0 0 2px}
+.catprev:empty{display:none}
+.catprev .top{margin-top:1px}
+.chg{background:#fff3c4;border-radius:4px;padding:0 3px}
+.chg b{color:#7a4b00}
+.edit small .chg{display:inline}
