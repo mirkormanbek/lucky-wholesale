@@ -3,6 +3,7 @@ Options -Indexes
 RewriteEngine On
 RewriteRule ^product/([A-Za-z0-9_-]+)/?$ product.php?slug=$1 [L,QSA]
 RewriteRule ^sitemap\.xml$ sitemap.php [L]
-<FilesMatch "^(boot|retail-config)\.php$">
+RewriteRule ^link/?$ link.php [L,QSA]
+<FilesMatch "^(boot|retail-config|link-config)\.php$">
   Require all denied
 </FilesMatch>

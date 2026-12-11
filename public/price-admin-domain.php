@@ -67,7 +67,30 @@ function price_form(?array $opt,?array $retail,?array $vis=null): array {
  $o=$side($opt);$tiers=[];$raw=is_array($opt['volumeDiscountPercent']??null)?$opt['volumeDiscountPercent']:[];
  foreach(array_unique(array_merge(PRICE_TIER_KEYS,array_map('strval',array_keys($raw)))) as $k)$tiers[$k]=is_int($raw[$k]??null)||is_float($raw[$k]??null)?(float)$raw[$k]:null;
  $o['tiers']=$tiers;
- return ['opt'=>$o,'retail'=>$side($retail),'visibility'=>price_vis_form($vis)];
+ return ['opt'=>$o,'retail'=>$side($retail),'visibility'=>price_vis_form($vis),'promo'=>price_promo_form($retail)];
+}
+
+// Retail promo codes as the page edits them (end date as a day; codes with their other spellings), or null.
+function price_promo_form(?array $retail): ?array {
+ $p=retail_promo_parse($retail['promoCodes']??null);if(!$p)return null;
+ $d=(new DateTimeImmutable($p['until']))->setTimezone(new DateTimeZone('Asia/Almaty'));
+ return ['until'=>$d->format('Y-m-d'),'discountPercent'=>$p['discountPercent'],'beltGift'=>$p['beltGift'],'codes'=>array_map(function($c){return ['code'=>$c['code'],'aliases'=>$c['aliases']];},$p['codes'])];
+}
+// The New Year promo agreed with the owner (11.12.2026): prefill for the «Промокоды» tab.
+const PRICE_PROMO_DEFAULTS=['until'=>'2027-01-07','discountPercent'=>10,'beltGift'=>true,'codes'=>[['code'=>'TIKTOK10','aliases'=>['ТИКТОК10']],['code'=>'INSTA10','aliases'=>['ИНСТА10']],['code'=>'THREADS10','aliases'=>['ТРЕДС10']]]];
+function price_promo_apply($f): ?array {
+ if($f===null)return null;if(!is_array($f))throw new PriceAdminError('Промокоды: неверные данные.');
+ $day=$f['until']??'';if(!is_string($day)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)||!checkdate((int)substr($day,5,2),(int)substr($day,8,2),(int)substr($day,0,4)))throw new PriceAdminError('Промокоды: укажите дату окончания.');
+ $pct=price_number($f['discountPercent']??null,1,50,'Промокоды: скидка');if($pct===null)throw new PriceAdminError('Промокоды: укажите скидку, %.');
+ $codes=[];foreach(is_array($f['codes']??null)?$f['codes']:[] as $c){
+  $code=strtoupper(trim((string)($c['code']??'')));if($code==='')continue;
+  if(!preg_match('/^[A-Z0-9]{3,20}$/D',$code))throw new PriceAdminError('Промокод «'.$code.'»: только латинские буквы и цифры, 3–20 знаков.');
+  $al=[];foreach(is_array($c['aliases']??null)?$c['aliases']:[] as $a){$a=trim((string)$a);if($a!=='')$al[]=$a;}
+  $codes[]=['code'=>$code,'aliases'=>$al];}
+ if(!$codes)throw new PriceAdminError('Промокоды: добавьте хотя бы один код или выключите акцию.');
+ $out=['until'=>$day.'T23:59:59+05:00','discountPercent'=>price_int_or_float($pct),'beltGift'=>!empty($f['beltGift']),'codes'=>$codes];
+ try{retail_promo_parse($out);}catch(Throwable $e){throw new PriceAdminError(strpos($e->getMessage(),'repeated')!==false?'Промокоды: одно и то же написание указано дважды.':'Промокоды: проверьте коды и написания.');}
+ return $out;
 }
 
 function price_number($v,float $min,float $max,string $what): ?float {
@@ -100,6 +123,7 @@ function price_apply(?array $opt,?array $retail,?array $vis,array $form,array $k
   }
   // Settings for products no longer in the catalog are kept (a product may come back); the page lists them.
   $data['productMarkupPercent']=$markups?:new stdClass();$data['manualPriceKzt']=$manual?:new stdClass();
+  if($which==='retail'&&array_key_exists('promo',$form)){$pr=price_promo_apply($form['promo']);if($pr===null)unset($data['promoCodes']);else $data['promoCodes']=$pr;}
   if($which==='opt'){
    $tiers=[];foreach(is_array($data['volumeDiscountPercent']??null)?$data['volumeDiscountPercent']:[] as $k=>$v)$tiers[(string)$k]=$v;
    foreach((array)($f['tiers']??[]) as $k=>$v){$k=(string)$k;if(!preg_match('/^[1-9][0-9]{0,5}$/D',$k))throw new PriceAdminError('Неверная ступень скидки.');$p=price_number($v,0,99,'Скидка от '.$k.' шт.');$tiers[$k]=$p===null?null:price_int_or_float($p);}
@@ -187,6 +211,11 @@ function price_summary(array $before,array $after): array {
   foreach(array_unique(array_merge(array_keys($a['products']??[]),array_keys($b['products']??[]))) as $id){$x=$a['products'][$id]??null;$y=$b['products'][$id]??null;if($x!=$y)$lines[]=$label.' · товар '.$prod((string)$id).': '.$mode($x).' → '.$mode($y);}
   if($w==='opt')foreach(array_unique(array_merge(array_keys($a['tiers']??[]),array_keys($b['tiers']??[]))) as $k){$x=$a['tiers'][$k]??null;$y=$b['tiers'][$k]??null;if(!price_same($x,$y))$lines[]='Опт · скидка от '.$k.' шт.: '.price_pct($x).' → '.price_pct($y);}
  }
+ $pa=json_decode(json_encode($before['promo']??null),true);$pb=json_decode(json_encode($after['promo']??null),true);
+ if($pa!=$pb){
+  $desc=function($p){return 'до '.implode('.',array_reverse(explode('-',$p['until']))).', скидка '.price_pct($p['discountPercent']).', пояс к IJF '.($p['beltGift']?'да':'нет').', коды: '.implode(', ',array_map(function($c){return $c['code'].($c['aliases']?' ('.implode(', ',$c['aliases']).')':'');},$p['codes']));};
+  $lines[]=!$pa?'Розница · промокоды включены: '.$desc($pb):(!$pb?'Розница · промокоды выключены':'Розница · промокоды: '.$desc($pb));
+ }
  $lines=array_merge($lines,price_vis_summary(json_decode(json_encode($before['visibility']??price_vis_form(null)),true),json_decode(json_encode($after['visibility']??price_vis_form(null)),true)));
  return $lines;
 }
@@ -254,7 +283,7 @@ function price_state(): array {
  $categories=[];foreach($cat['categories'] as $c)if(isset($c['id']))$categories[]=['id'=>(string)$c['id'],'name'=>(string)($c['name']??$c['id']),'parentId'=>isset($c['parentId'])?(string)$c['parentId']:null,'sort'=>(int)($c['sort']??0)];
  $files=[];$versions=[];foreach(PRICE_FILES as $w=>$n){$versions[$w]=$cur[$w]['version'];$files[$w]=$cur[$w]['raw']===null&&!$cur[$w]['error']?'missing':($cur[$w]['error']?'broken':'ok');}
  return ['form'=>$form,'versions'=>$versions,'errors'=>array_values(array_filter([$cur['opt']['error'],$cur['retail']['error'],$cur['vis']['error']])),'files'=>$files,
-  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum()];
+  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS];
 }
 
 function price_read_all(): array {$out=[];foreach(array_keys(PRICE_FILES) as $w)$out[$w]=price_read($w);return $out;}

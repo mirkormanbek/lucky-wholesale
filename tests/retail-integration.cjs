@@ -16,7 +16,7 @@ file('pricing-settings.json',{categoryMarkupPercent:{default:30,judo:45},russiaS
 const retail=(over={})=>file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:[onOrder.id]},...over});
 retail();
 fs.mkdirSync(path.join(work,'scripts'));const router=path.join(work,'scripts','router.php');
-fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}return false;`);
+fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if($path==='/link'){require $r.'/link.php';return true;}return false;`);
 let deliveries=[];const telegram=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;deliveries.push(JSON.parse(b));res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,result:{message_id:deliveries.length}}));});
 const get=async u=>{const r=await fetch(origin+u);return {status:r.status,body:await r.text()};};
 const tg='123456789:LOCAL_TEST_PLACEHOLDER_NOT_REAL';
@@ -31,9 +31,12 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  assert(pj.includes('35 200 ₸'),'judo retail price');assert(po.includes('31 900 ₸')&&!po.includes('1 000 ₸'),'manual price raised to club');
  assert(pg.includes('15 000 ₸'),'warehouse gloves +50%');assert(pr.includes('badge-order')&&pj.includes('badge-stock'),'availability');
  const boot=JSON.parse(home.match(/<script id="retailBootstrap" type="application\/json">([\s\S]*?)<\/script>/)[1]);
- assert.deepEqual(boot.products[judo.id].p,{KZT:35200,RUB:Math.round(35200/fx.RUB/10)*10});
+ assert.deepEqual(boot.products[judo.id].p,{KZT:35200,RUB:Math.round(35200/fx.RUB/10)*10,USD:Math.round(35200/fx.USD)});assert.equal(boot.products[judo.id].j,true,'IJF kimono');
+ assert((await get('/product/'+judo.id+'?currency=USD')).body.includes(Math.round(35200/fx.USD)+' $'),'dollars');
  for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
- const promoOn=Date.now()<=Date.parse('2026-12-27T23:59:59+05:00');assert.equal(home.includes('promo-strip'),promoOn,'promo strip follows the end date');
+ assert(home.includes('Доставка по всему миру')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no promo without codes; old name-patch promo gone');
+ for(const t of ['Алматы','1 день','7–10 дней','около 2 недель','Kaspi Pay','Рассрочка Kaspi','30 дней'])assert(home.includes(t)||(await get('/delivery.php')).body.includes(t),'terms: '+t);
+ assert(!(await get('/delivery.php')).body.includes('бесплатн'),'no free-delivery threshold');
  assert(map.includes('/product/'+judo.id)&&home.includes('opt.luckysport.kz'),'sitemap and wholesale link');
  // Telegram request from the cart: server prices, not the browser's.
  let r=await post(order());assert.equal(r.status,200,await r.text());assert.equal(deliveries.length,1);const text=deliveries[0].text;
@@ -42,12 +45,34 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  for(const bad of [{contact:'нет'},{consent:false},{items:[{id:'wb-0',qty:1}]},{items:[{id:judo.id,qty:0}]}]){r=await post(order({requestId:crypto.randomUUID(),...bad}));assert.equal(r.status,400,JSON.stringify(bad));}
  assert.equal((await post(order({requestId:crypto.randomUUID()}),{'Origin':'https://evil.example'})).status,403);
  assert.equal((await post(order({requestId:crypto.randomUUID(),website:'spam'}))).status,200);assert.equal(deliveries.length,2,'honeypot');
+ // Promo codes (private settings): any letter case, spaces, Cyrillic spelling; discount or (IJF kimono) belt.
+ const codes=[{code:'TIKTOK10',aliases:['ТИКТОК10']},{code:'INSTA10',aliases:['ИНСТА10']},{code:'THREADS10',aliases:['ТРЕДС10']}];
+ retail({promoCodes:{until:'2099-01-07T23:59:59+05:00',discountPercent:10,beltGift:true,codes}});
+ const promoHome=(await get('/')).body;assert(promoHome.includes('promoBox')&&promoHome.includes('Новогодняя акция'),'promo field shown');for(const c of codes)assert(!promoHome.includes(c.code)&&!promoHome.includes(c.aliases[0]),'codes not in the page');
+ const check=(code,headers={})=>fetch(origin+'/promo.php',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin,'X-Requested-With':'LuckyRetail',...headers},body:JSON.stringify({code})});
+ for(const [typed,code] of [['threads10','THREADS10'],['ТРЕДС10','THREADS10'],['тредс 10','THREADS10'],['Insta10','INSTA10'],['инста10','INSTA10'],['ТикТок10','TIKTOK10']]){const x=await check(typed);const d=await x.json();assert.equal(x.status,200,typed);assert.deepEqual([d.code,d.percent,d.belt],[code,10,true],typed);}
+ assert.equal((await check('WINTER50')).status,400);assert.equal((await check('insta10',{'Origin':'https://evil.example'})).status,403);
+ r=await post(order({requestId:crypto.randomUUID(),promo:{code:'инста10',option:'discount'}}));assert.equal(r.status,200,await r.text());
+ let t=deliveries.at(-1).text;for(const v of ['Сумма: '+kzt(70400),'Промокод INSTA10 — скидка 10%: −'+kzt(7040),'Итого со скидкой: '+kzt(63360)])assert(t.includes(v),'discount: '+v+'\n'+t);
+ r=await post(order({requestId:crypto.randomUUID(),promo:{code:'tiktok10',option:'belt'}}));assert.equal(r.status,200);t=deliveries.at(-1).text;assert(t.includes('Промокод TIKTOK10 — пояс в подарок')&&t.includes('Итого: '+kzt(70400)),'belt');
+ r=await post(order({requestId:crypto.randomUUID(),items:[{id:'warehouse-retail-gloves',qty:1}],promo:{code:'THREADS10',option:'belt'}}));assert.equal(r.status,400,'belt only with IJF kimono');
+ r=await post(order({requestId:crypto.randomUUID(),promo:{code:'NOPE10',option:'discount'}}));assert.equal(r.status,400,'unknown code refused');
+ // After the end date the field disappears and codes stop working.
+ retail({promoCodes:{until:'2020-01-07T23:59:59+05:00',discountPercent:10,beltGift:true,codes}});
+ assert(!(await get('/')).body.includes('promoBox'));assert.equal((await check('INSTA10')).status,400);r=await post(order({requestId:crypto.randomUUID(),promo:{code:'INSTA10',option:'discount'}}));assert.equal(r.status,400,'expired');
+ retail();
+ // Links page: buttons from the config, UTM carried to our sites only, promo button until its date.
+ const lp=(await get('/link?utm_source=instagram')).body;
+ assert(lp.includes('href="https://luckysport.kz?utm_source=instagram&amp;utm_medium=link"')&&lp.includes('href="https://opt.luckysport.kz?utm_source=instagram&amp;utm_medium=link"'),'utm to our sites');
+ assert(lp.includes('href="https://wa.me/77066282203"')&&lp.includes('https://www.wildberries.ru/seller/1270260"')&&lp.includes('https://www.threads.com/@luckysportkz"'),'other links unchanged');
+ assert.equal(lp.includes('Новогодняя акция'),Date.now()<=Date.parse('2027-01-07T23:59:59+05:00'),'promo button until 7 January');
+ assert.equal((lp.match(/data-goal="link_/g)||[]).length,lp.includes('Новогодняя')?11:10,'goal per button');
  // Owner page in the cabinet: manual price raised to the club price is listed.
  const report=cp.execFileSync(php,['-r',`$_SERVER['REMOTE_USER']='meiram';$_SERVER['DOCUMENT_ROOT']=${JSON.stringify(opt)};chdir(${JSON.stringify(path.join(opt,'warehouse'))});require 'retail-prices.php';`]).toString();
  assert(report.includes(other.id)&&report.includes('поднята до клубной')&&report.includes('прочитан'),'cabinet report');
  assert(cp.execFileSync(php,['-r',`$_SERVER['REMOTE_USER']='manager';$_SERVER['DOCUMENT_ROOT']=${JSON.stringify(opt)};chdir(${JSON.stringify(path.join(opt,'warehouse'))});require 'retail-prices.php';`]).toString().includes('только владельцу'),'owner only');
  // Switches: promo off and "in stock" hidden; missing or broken file hides prices (never the base).
- retail({promo:false,availability:{showInStock:false,onOrder:[]}});const off=(await get('/product/'+judo.id)).body;assert(!off.includes('promo-strip')&&!off.includes('badge-stock'),'switches');
+ retail({promo:false,availability:{showInStock:false,onOrder:[]}});const off=(await get('/product/'+judo.id)).body;assert(!off.includes('Новогодняя акция')&&!off.includes('badge-stock'),'switches');
  fs.unlinkSync(path.join(priv,'retail-settings.json'));const missing=(await get('/product/'+judo.id)).body;assert(missing.includes('Цена по запросу')&&!missing.includes('35 200')&&!missing.includes('22 000'),'missing file');
  retail();fs.chmodSync(path.join(priv,'retail-settings.json'),0o644);const broken=(await get('/product/'+judo.id)).body;assert(broken.includes('Цена по запросу')&&!broken.includes('22 000'),'broken file');retail();
  console.log('PASS retail end to end: category markup, manual price floored to club, availability and promo switches, no base or percentages in pages, server-priced Telegram order, cabinet report, hidden prices without settings.');

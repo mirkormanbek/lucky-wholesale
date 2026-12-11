@@ -7,6 +7,14 @@
   "productMarkupPercent": {},
   "manualPriceKzt": {},
   "promo": true,
+  "promoCodes": {
+    "until": "2027-01-07T23:59:59+05:00",
+    "discountPercent": 10,
+    "beltGift": true,
+    "codes": [
+      { "code": "EXAMPLE10", "aliases": ["ПРИМЕР10"] }
+    ]
+  },
   "availability": {
     "showInStock": true,
     "onOrder": []

@@ -8,18 +8,32 @@ return [
  // Product photos are served by the wholesale site (same catalog).
  'assetOrigin'=>'https://opt.luckysport.kz',
  'whatsapp'=>'77066282203','whatsappDisplay'=>'+7 706 628 22 03','telegram'=>'kushkop',
- // Retail Yandex Metrika counter (numeric ID). Empty: Metrika is off. Goals: whatsapp_order, retail_lead_sent.
+ // Retail Yandex Metrika counter (numeric ID). Empty: Metrika is off. Goals: whatsapp_order, retail_lead_sent, promo_applied,
+ // promo_<code> per promo code, link_* on /link (see docs/RETAIL.md).
  'metrikaId'=>'',
  'title'=>'Lucky Sport — экипировка для единоборств',
- 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по Казахстану и России (СДЭК). Обмен размера 14 дней.',
- // Free delivery threshold in Kazakhstan (tenge); null — not offered for now (owner, 09.12.2026).
- 'freeDeliveryKzt'=>null,
- // Shown until the date below; switch off earlier with "promo": false in retail-settings.json.
- 'promo'=>['until'=>'2026-12-27T23:59:59+05:00','title'=>'Кимоно с именем — в подарок','text'=>'До 27 декабря именная нашивка на кимоно бесплатно при заказе кимоно.','short'=>'Нашивка с именем в подарок'],
+ 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по всему миру. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.',
+ 'tagline'=>'Экипировка для единоборств. Доставка по всему миру.',
+ // Promo codes, discount and end date are private (retail-settings.json, edited on /prices/). Public texts only:
+ 'promoTitle'=>'Новогодняя акция',
+ 'promoText'=>'промокод из наших постов — скидка или пояс в подарок к кимоно IJF',
  'terms'=>[
-  'delivery'=>['title'=>'Доставка','items'=>['По Казахстану — стоимость и срок уточним в переписке','В Россию — СДЭК, около 2 недель']],
-  'payment'=>['title'=>'Оплата','items'=>['Любым удобным способом — уточним в переписке']],
-  'exchange'=>['title'=>'Обмен и гарантия','items'=>['Обмен размера в течение 14 дней — без следов носки','Брак заменим за свой счёт']],
-  'service'=>['title'=>'Именная нашивка','items'=>['Нашьём имя на кимоно и пояс — уточните в заказе']],
+  // Delivery: where — how long (no prices, no free-delivery threshold).
+  'delivery'=>['title'=>'Доставка по всему миру','rows'=>[
+   ['Алматы','1 день'],
+   ['Города Казахстана','1–3 дня'],
+   ['Отдалённые регионы Казахстана','7–10 дней'],
+   ['Россия','около 2 недель'],
+   ['СНГ и другие страны','срок рассчитаем в WhatsApp'],
+  ]],
+  'payment'=>['title'=>'Оплата','rows'=>[
+   ['Kaspi Pay','после оформления счёт придёт в приложение Kaspi'],
+   ['Рассрочка Kaspi','оформляется в приложении Kaspi'],
+   ['Другие способы','подберём при оформлении в WhatsApp'],
+  ]],
+  'exchange'=>['title'=>'Обмен и возврат','rows'=>[
+   ['30 дней','обмен и возврат — без следов носки'],
+   ['Брак','заменим за свой счёт'],
+  ]],
  ],
 ];

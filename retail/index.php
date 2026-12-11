@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/boot.php';
 header('Content-Type: text/html; charset=utf-8');header('Cache-Control: private, no-cache');header('Vary: Cookie');
-$c=rc();$data=retail_data();$currency=retail_currency();$promo=retail_promo_active();
+$c=rc();$data=retail_data();$currency=retail_currency();
 $byId=[];foreach($data['categories'] as $cat)$byId[$cat['id']]=$cat;
 $ancestors=function(array $ids)use($byId):array{$out=[];foreach($ids as $id){$seen=0;while(is_string($id)&&isset($byId[$id])&&$seen++<10){$out[$id]=true;$id=$byId[$id]['parentId']??null;}}return array_keys($out);};
 // Sport chips: sports under martial arts plus the other top-level groups, only those with products.
@@ -15,7 +15,7 @@ foreach($products as $i=>$p){
  $cards.='<article class="product-card" data-id="'.re($p['id']).'" data-cats="'.re(implode(' ',$cats)).'" data-search="'.re(mb_strtolower($p['title'].' '.$p['brand'].' '.$p['article'].' '.implode(' ',$p['colors']))).'" data-price="'.re((string)$priceKzt).'" data-rank="'.$i.'">'
   .'<a class="product-photo" href="'.re(retail_url($p)).'">'.($photo?'<img src="'.re($photo).'" alt="'.re($p['title']).'" loading="'.($i<8?'eager':'lazy').'">':'<span class="no-photo">Фото скоро</span>').'</a>'
   .'<div class="product-info"><div class="badges">'.$badges.'</div><p class="product-brand">'.re($p['brand']).'</p><h3><a href="'.re(retail_url($p)).'">'.re($p['title']).'</a></h3>'
-  .'<p class="product-price" data-price-kzt="'.re((string)($p['price']['KZT']??'')).'" data-price-rub="'.re((string)($p['price']['RUB']??'')).'">'.re(retail_price_text($p['price'],$currency)).'</p>'
+  .'<p class="product-price"'.retail_price_attrs($p['price']).'>'.re(retail_price_text($p['price'],$currency)).'</p>'
   .($p['price']?'<button class="button add-to-cart" type="button" data-add="'.re($p['id']).'">В корзину</button>':'<a class="button button-light" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! Подскажите цену: '.$p['title'].($p['article']!==''?' ('.$p['article'].')':'')).'" target="_blank" rel="noopener">Узнать цену</a>')
   .'</div></article>';
 }
@@ -41,7 +41,7 @@ $hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточн�
 <div id="grid" class="grid"><?=$cards?></div>
 <p id="emptyResult" class="notice" hidden>Ничего не нашлось. Напишите нам в WhatsApp — подберём.</p>
 <div class="more"><button id="showMore" class="button button-light" type="button" hidden>Показать ещё</button></div></section>
-<section class="terms-teaser"><div><h2>Оплата, доставка и обмен</h2><p>Доставка по Казахстану и в Россию (СДЭК), оплата любым удобным способом, обмен размера 14 дней.</p></div><a class="button button-light" href="/delivery.php">Подробнее</a></section>
+<section class="terms-teaser"><div><h2>Оплата, доставка и обмен</h2><p>Доставка по всему миру: Алматы — 1 день, Казахстан — 1–3 дня, Россия — около 2 недель. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.</p></div><a class="button button-light" href="/delivery.php">Подробнее</a></section>
 <?=retail_wholesale_banner()?>
 </main>
 <?=retail_footer()?>

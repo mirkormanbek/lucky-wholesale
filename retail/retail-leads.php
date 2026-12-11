@@ -16,7 +16,7 @@ try{
  $input=json_decode($raw,true,32,JSON_THROW_ON_ERROR);if(!is_array($input))throw new InvalidArgumentException('Проверьте данные заказа.');
  if(!empty($input['website']))retail_reply(['ok'=>true]);
  $p=retail_lead_input($input,retail_data());$page=parse_url($p['page']);$pageHost=strtolower(($page['host']??'').(isset($page['port'])?':'.$page['port']:''));if($pageHost!==$host)throw new InvalidArgumentException('Неверная страница заказа.');
- $message=retail_lead_message($p,retail_promo_active());if(preg_match_all('/./us',$message)>4000)throw new InvalidArgumentException('Слишком большой заказ для одной заявки. Напишите нам в WhatsApp.');
+ $message=retail_lead_message($p);if(preg_match_all('/./us',$message)>4000)throw new InvalidArgumentException('Слишком большой заказ для одной заявки. Напишите нам в WhatsApp.');
  $token=lead_setting('TELEGRAM_BOT_TOKEN');$chat=lead_setting('TELEGRAM_CHAT_ID');
  if(!is_string($token)||!preg_match('/^[0-9]{5,}:[A-Za-z0-9_-]{20,}$/D',$token)||!is_string($chat)||!preg_match('/^-?[0-9]+$/D',$chat))throw new RuntimeException('Telegram environment not configured');
  $ip=$_SERVER['REMOTE_ADDR']??'';if(!filter_var($ip,FILTER_VALIDATE_IP))throw new RuntimeException('Client IP unavailable');
