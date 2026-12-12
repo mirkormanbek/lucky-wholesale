@@ -21,7 +21,7 @@ function wb_admin_products(): array {
         foreach ($source as $id => $p) {
             if (!empty($s['wbDeleted'][$id])) continue;
             $own = $s['wbPrices'][$id] ?? null;
-            $result[] = ['id' => $id, 'title' => $p['title'], 'article' => $p['article'], 'photo' => $p['photos'][0] ?? '', 'price' => $own['price'] ?? null, 'status' => $own['status'] ?? (isset($existing[$id]) ? 'published' : 'draft'), 'revision' => $own['revision'] ?? 0, 'categoryIds' => $p['categoryIds'] ?? [], 'deleteAfter' => $own['deleteAfter'] ?? null];
+            $result[] = ['id' => $id, 'title' => $p['title'], 'article' => $p['article'], 'photo' => $p['photos'][0] ?? '', 'price' => $own['price'] ?? null, 'status' => $own['status'] ?? (isset($existing[$id]) ? 'published' : 'draft'), 'revision' => $own['revision'] ?? 0, 'categoryIds' => storefront_refined_categories($p), 'category' => $s['wbCategories'][$id] ?? null, 'autoCategory' => storefront_auto_categories($p)[0] ?? null, 'deleteAfter' => $own['deleteAfter'] ?? null];
         }
         return $result;
     });
@@ -88,4 +88,24 @@ function wb_restore_product(array $input): void {
         $old['status'] = $old['previousStatus'] ?? 'hidden';unset($old['deleteAfter'], $old['previousStatus']);
         $old['revision']++;$old['updatedAt'] = gmdate('c');$s['wbPrices'][$id] = $old;
     });
+}
+
+// Manual category for one WB card (owner only, 12.12.2026). '' returns the card to the automatic title rules.
+// Only real subcategories from the public category list are accepted; the choice applies on both sites at once.
+function wb_category_choices(): array {
+    $items = json_decode((string)file_get_contents(dirname(__DIR__) . '/data/categories.json'), true);
+    $out = [];
+    foreach (is_array($items) ? $items : [] as $c) if (is_string($c['id'] ?? null) && !empty($c['parentId']) && ($c['active'] ?? true) !== false) $out[$c['id']] = true;
+    return $out;
+}
+function wb_set_category(array $input): void {
+    $source = wb_source();$id = $input['id'] ?? '';$category = $input['category'] ?? '';
+    if (!is_string($id) || !isset($source[$id])) warehouse_json(['error' => 'Товар не найден.'], 404);
+    if (!is_string($category) || ($category !== '' && !isset(wb_category_choices()[$category]))) warehouse_json(['error' => 'Такой категории нет. Обновите страницу.'], 400);
+    warehouse_state(function(&$s) use ($id, $category) {
+        if (!empty($s['wbDeleted'][$id])) warehouse_json(['error' => 'Товар окончательно удалён.'], 404);
+        if ($category === '') unset($s['wbCategories'][$id]); else $s['wbCategories'][$id] = $category;
+        if (empty($s['wbCategories'])) unset($s['wbCategories']);
+    });
+    storefront_category_overrides(true);
 }

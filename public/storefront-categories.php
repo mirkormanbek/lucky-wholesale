@@ -75,7 +75,26 @@ function sc_legacy(array $p): array {
  return array_values(array_unique(array_merge(array_values(array_filter($ids,fn($id)=>!$related($id))),[$leaf])));
 }
 
+// Manual category for a WB card, chosen by the owner in the cabinet ("Товары с ВБ"), wins over the title rules
+// (owner, 12.12.2026). Stored in the private warehouse state as wbCategories {"wb-<nmID>": "<category id>"}.
+// $reset is for the cabinet after a change in the same request. No private store (tests, CLI) means no overrides.
+function storefront_category_overrides(bool $reset=false): array {
+ static $map=null;if($map!==null&&!$reset)return $map;$map=[];
+ try{
+  if(!function_exists('warehouse_state'))require_once __DIR__.'/warehouse/storage.php';
+  // Read without the warehouse lock: callers may already hold it (wb_public_products), and the state file is always
+  // replaced whole by rename, so a plain read sees either the old or the new version.
+  $file=warehouse_private().'/warehouse-state.json';$s=is_file($file)?json_decode((string)file_get_contents($file),true):[];
+  foreach((is_array($s)?$s['wbCategories']??[]:[]) as $id=>$cat)if(is_string($id)&&is_string($cat)&&$cat!=='')$map[$id]=$cat;
+ }catch(Throwable $e){$map=[];}
+ return $map;
+}
+function storefront_category_override(array $p): ?string {$id=(string)($p['id']??'');return preg_match('/^wb-\d+$/',$id)?(storefront_category_overrides()[$id]??null):null;}
 function storefront_refined_categories(array $p): array {
+ $manual=storefront_category_override($p);return $manual!==null?[$manual]:storefront_auto_categories($p);
+}
+// Category from the title rules alone (what "Автоматически" means in the cabinet).
+function storefront_auto_categories(array $p): array {
  $ids=sc_legacy($p);
  if(!preg_match('/^wb-\d+$/',(string)($p['id']??'')))return $ids;
  $text=sc_text($p);$t=fn(string $re):bool=>sc_t($re,$text);

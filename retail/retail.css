@@ -51,6 +51,10 @@ main{display:block}
 .chip{min-height:38px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:600;cursor:pointer}
 .chip span{color:var(--muted);font-weight:500}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}.chip[aria-pressed=true] span{color:#c9cdd1}
+.chips-sub{margin-top:10px}.chips-sub[hidden]{display:none}.chips-sub .chip{min-height:34px;font-size:13px}.chips-sub .chip[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:var(--ink)}.chips-sub .chip[aria-pressed=true] span{color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:12px}.filters label{display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:600}.filters label[hidden]{display:none}
+.filters select{min-width:170px;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.filters .button-ghost{height:40px;padding:0 16px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .result-count{margin:14px 0 10px;color:var(--muted);font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .product-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);overflow:hidden}

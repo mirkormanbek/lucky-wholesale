@@ -109,7 +109,10 @@ function club_prices(?float $baseKzt,array $categoryIds,array $rates,?array $set
 // WB cards get their markup by the category the catalog shows (title-based refinement), not the raw WB one.
 function club_apply_refined(array $p,?float $baseKzt,array $rates): array {
  $shown=$p;$shown['categoryIds']=storefront_refined_categories($p);
- $priced=club_apply($shown,$baseKzt,$rates);$priced['categoryIds']=$p['categoryIds']??[];return $priced;
+ $priced=club_apply($shown,$baseKzt,$rates);$priced['categoryIds']=$p['categoryIds']??[];
+ // A manual category is sent as is and marked, so the catalog page does not refine it again by title.
+ $manual=storefront_category_override($p);if($manual!==null){$priced['categoryIds']=[$manual];$priced['categoryFixed']=true;}
+ return $priced;
 }
 // Replaces whatever price fields a product record carries with public club prices: only the "from 5 pcs" price.
 // Volume tiers stay private (owner, 11.12.2026): the price page and the manager see them, the site and APIs do not.

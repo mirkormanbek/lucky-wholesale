@@ -457,6 +457,7 @@ function legacyRefinedProductCategories(product){
 }
 
 function refinedProductCategories(product){
+ if(product.categoryFixed&&Array.isArray(product.categoryIds))return product.categoryIds;
  const ids=legacyRefinedProductCategories(product);
  if(!/^wb-\d+$/.test(String(product.id||"")))return ids;
  const text=String(product.title||"").toLowerCase().replaceAll("ё","е");

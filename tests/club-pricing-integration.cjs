@@ -11,7 +11,7 @@ fs.writeFileSync(path.join(priv,'warehouse-state.json'),JSON.stringify({products
 const settingsFile=path.join(priv,'pricing-settings.json');
 const writeSettings=(data,mode=0o600)=>{fs.writeFileSync(settingsFile,JSON.stringify(data));fs.chmodSync(settingsFile,mode);};
 writeSettings({categoryMarkupPercent:{judo:25,default:20},russiaSurchargePercent:0,volumeDiscountPercent:{'10':5,'30':10}});
-const router=path.join(work,'router.php');fs.writeFileSync(router,`<?php $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);if($path==='/'){require __DIR__.'/public/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require __DIR__.'/public/product.php';return true;}return false;`);
+const router=path.join(work,'router.php');fs.writeFileSync(router,`<?php $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);if($path==='/'){require __DIR__.'/public/index.php';return true;}if($path==='/warehouse/api.php'){if(isset($_SERVER['HTTP_X_TEST_USER']))$_SERVER['REMOTE_USER']=$_SERVER['HTTP_X_TEST_USER'];chdir(__DIR__.'/public/warehouse');require __DIR__.'/public/warehouse/api.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require __DIR__.'/public/product.php';return true;}return false;`);
 const text=async url=>{const r=await fetch(origin+url);return {status:r.status,body:await r.text()};};
 (async()=>{const server=cp.spawn(php,['-S','127.0.0.1:4232','-t',pub,router],{stdio:'ignore'});
 try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+'/site-settings.php')).ok;}catch{}if(!ready)await new Promise(r=>setTimeout(r,100));}assert(ready,'PHP server');
@@ -30,6 +30,19 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
   for(const secret of ['priceTiers','11900','11 900','11300','11 300','priceFromKzt','categoryMarkupPercent','russiaSurchargePercent','volumeDiscountPercent','minOrderQuantity','17777','17 777'])assert(!body.includes(secret),name+' leaks '+secret);
   assert(!/(?:^|[^0-9 ])10 000 ₸|"KZT":10000\b|"price":10000\b/.test(body),name+' leaks the 10 000 ₸ base');
  }
+ // Manual category for a WB card (owner, 12.12.2026): only the owner may set it, only real subcategories, applied at once
+ // in wb-catalog.php (marked categoryFixed so app.js keeps it); '' returns the card to the automatic rules.
+ const cab=async(user,action,body)=>{const r=await fetch(origin+'/warehouse/api.php?action='+action,{method:body?'POST':'GET',headers:{'X-Test-User':user,'X-Requested-With':'LuckyWarehouse','Content-Type':'application/json'},body:body&&JSON.stringify(body)});return {status:r.status,data:await r.json()};};
+ const auto=JSON.parse((await text('/wb-catalog.php')).body).products.find(p=>p.id===wb.id).categoryIds;
+ assert.equal((await cab('manager','wb-category',{id:wb.id,category:'volleyball-nets'})).status,403,'manager cannot change categories');
+ assert.equal((await cab('meiram','wb-category',{id:wb.id,category:'no-such-cat'})).status,400,'unknown category refused');
+ assert.equal((await cab('meiram','wb-category',{id:wb.id,category:'combat'})).status,400,'top-level group refused');
+ const set=await cab('meiram','wb-category',{id:wb.id,category:'volleyball-nets'});assert.equal(set.status,200,JSON.stringify(set.data));
+ const row=set.data.products.find(p=>p.id===wb.id);assert.equal(row.category,'volleyball-nets');assert.deepEqual(row.categoryIds,['volleyball-nets']);assert(row.autoCategory&&row.autoCategory!=='volleyball-nets','auto category still shown');
+ const moved=JSON.parse((await text('/wb-catalog.php')).body).products.find(p=>p.id===wb.id);assert.deepEqual(moved.categoryIds,['volleyball-nets']);assert.equal(moved.categoryFixed,true);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(priv,'warehouse-state.json'))).wbCategories,{[wb.id]:'volleyball-nets'},'stored in the private state');
+ assert.equal((await cab('meiram','wb-category',{id:wb.id,category:''})).status,200);
+ const back=JSON.parse((await text('/wb-catalog.php')).body).products.find(p=>p.id===wb.id);assert.deepEqual(back.categoryIds,auto);assert.equal(back.categoryFixed,undefined);
  // No markup for the category and no default: the base price as before, without tiers.
  writeSettings({categoryMarkupPercent:{boxing:30},volumeDiscountPercent:{'10':5}});
  const plain=(await text('/product/warehouse-club-test?currency=KZT')).body;assert(plain.includes('от 10 000 ₸'),'base without markup');
@@ -37,6 +50,6 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  writeSettings({categoryMarkupPercent:{default:20}},0o644);
  const broken=(await text('/product/warehouse-club-test?currency=KZT')).body;assert(broken.includes('Цена по запросу')&&!broken.includes('10 000 ₸'),'broken file hides prices');
  const brokenApi=JSON.parse((await text('/warehouse-catalog.php')).body).products.find(p=>p.id==='warehouse-club-test');assert.equal(brokenApi.priceFrom,null);
- console.log('PASS club prices end to end: product page, catalog bootstrap, wb-catalog.php and warehouse-catalog.php show one finished club price, no tiers or dealer price; no base price or percentages; no markup → base; broken file → prices hidden.');
+ console.log('PASS club prices end to end: manual WB category (owner only, real subcategories, applied at once, reversible); product page, catalog bootstrap, wb-catalog.php and warehouse-catalog.php show one finished club price, no tiers or dealer price; no base price or percentages; no markup → base; broken file → prices hidden.');
 }finally{server.kill();fs.rmSync(work,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

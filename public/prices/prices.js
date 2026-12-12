@@ -173,7 +173,7 @@ function productCard(p){
  off();return card;
 }
 function inCat(p,id){for(let c of p.cats){const seen={};while(c&&!seen[c]){if(c===id)return true;seen[c]=1;c=catById[c]?catById[c].parentId:null;}}return false;}
-const REASON={unclassified:'категория не определилась — нужна настройка категорий (напишите разработчику)',noBase:'нет базовой цены — впишите её в кабинете склада: «Товары с ВБ · цены» → «Нужно указать цену». После сохранения цены товар появится на обоих сайтах'};
+const REASON={unclassified:'категория не определилась — выберите её в кабинете склада: «Товары с ВБ» → «Категория на сайте». После выбора товар появится на обоих сайтах',noBase:'нет базовой цены — впишите её в кабинете склада: «Товары с ВБ · цены» → «Нужно указать цену». После сохранения цены товар появится на обоих сайтах'};
 function renderPending(){
  if(!S.pending.length)return null;
  const list=h('div',{class:'cards'});
