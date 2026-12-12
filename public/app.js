@@ -448,7 +448,7 @@ function legacyRefinedProductCategories(product){
   if(suffix)leaf=root+"-"+suffix;
  }else if(boxing){
   root="combat-boxing-mma";
-  const suffix=/черепаш|перчат.*(?:мма|mma|ufc)|(?:мма|mma).*перчат/.test(text)?"mma-gloves":/кап[аыу](?:\s|$|[,.])|mouthguard/.test(text)?"mouthguards":/защит.*пах|ракушк|бандаж.*пах/.test(text)?"groin":/макивар|тай.?пэд|тайпэд/.test(text)?"pads":/мешок|мешки|груш/.test(text)?"bags":/рашгард|rashguard/.test(text)?"rashguards":/шорт/.test(text)?"shorts":null;
+  const suffix=/черепаш|перчат.*(?:мма|mma|ufc)|(?:мма|mma).*перчат/.test(text)?"mma-gloves":/кап[аыу](?:\s|$|[,.])|mouthguard/.test(text)?"mouthguards":/защит.*пах|ракушк|бандаж.*пах/.test(text)?"groin":/макивар|тай.?пэд|тайпэд/.test(text)?"pads":/мешок|мешки|груш/.test(text)?"bags":/рашгард|rashguard/.test(text)?"rashguards":/шорт/.test(text)?"shorts":/шлем/.test(text)&&!karate?"helmets":null;
   if(suffix)leaf=root+"-"+suffix;
  }
  if(!leaf)return ids;

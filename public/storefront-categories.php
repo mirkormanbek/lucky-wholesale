@@ -67,7 +67,7 @@ function sc_legacy(array $p): array {
   if($suffix)$leaf=$root.'-'.$suffix;
  }elseif($boxing){
   $root='combat-boxing-mma';
-  $suffix=$t('черепаш|перчат.*(?:мма|mma|ufc)|(?:мма|mma).*перчат')?'mma-gloves':($t('кап[аыу](?:\s|$|[,.])|mouthguard')?'mouthguards':($t('защит.*пах|ракушк|бандаж.*пах')?'groin':($t('макивар|тай.?пэд|тайпэд')?'pads':($t('мешок|мешки|груш')?'bags':($t('рашгард|rashguard')?'rashguards':($t('шорт')?'shorts':null))))));
+  $suffix=$t('черепаш|перчат.*(?:мма|mma|ufc)|(?:мма|mma).*перчат')?'mma-gloves':($t('кап[аыу](?:\s|$|[,.])|mouthguard')?'mouthguards':($t('защит.*пах|ракушк|бандаж.*пах')?'groin':($t('макивар|тай.?пэд|тайпэд')?'pads':($t('мешок|мешки|груш')?'bags':($t('рашгард|rashguard')?'rashguards':($t('шорт')?'shorts':($t('шлем')&&!$karate?'helmets':null)))))));
   if($suffix)$leaf=$root.'-'.$suffix;
  }
  if(!$leaf)return $ids;
