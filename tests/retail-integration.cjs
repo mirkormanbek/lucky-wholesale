@@ -34,7 +34,8 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  assert.deepEqual(boot.products[judo.id].p,{KZT:35200,RUB:Math.round(35200/fx.RUB/10)*10,USD:Math.round(35200/fx.USD)});assert.equal(boot.products[judo.id].j,true,'IJF kimono');
  assert((await get('/product/'+judo.id+'?currency=USD')).body.includes(Math.round(35200/fx.USD)+' $'),'dollars');
  for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
- assert(home.includes('Доставка по всему миру')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no promo without codes; old name-patch promo gone');
+ assert(!home.includes('promo-strip')&&!home.includes('Казахстан и Россия')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no top strip and no "Казахстан и Россия" without a promo (owner, 12.12.2026); old name-patch promo gone');
+ assert(home.includes('class="chips chips-sub"')&&home.includes('id="brandFilter"')&&home.includes('id="sizeFilter"')&&/data-brand="[^"]+" data-sizes="/.test(home),'subcategory chips, brand and size filters');
  for(const t of ['Алматы','1 день','7–10 дней','около 2 недель','Kaspi Pay','Рассрочка Kaspi','30 дней'])assert(home.includes(t)||(await get('/delivery.php')).body.includes(t),'terms: '+t);
  assert(!(await get('/delivery.php')).body.includes('бесплатн'),'no free-delivery threshold');
  assert(map.includes('/product/'+judo.id)&&home.includes('opt.luckysport.kz'),'sitemap and wholesale link');
@@ -102,6 +103,16 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
   try{const ctx=await browser.newContext({viewport:{width:360,height:800}});await ctx.route(/^https:\/\//,r=>r.abort());const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/?utm_source=vk&utm_campaign=test');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll');
+   // Filters: a sport shows its subcategory row; a subcategory, a brand and a size narrow the list; reset brings all back.
+   {const before=await page.locator('#resultCount').textContent();const sport=await page.evaluate(()=>document.querySelector('.chips-sub').dataset.parent);
+    await page.locator(`[data-filter="${sport}"]`).click();assert(await page.locator(`.chips-sub[data-parent="${sport}"]`).isVisible(),'subcategory row visible');assert.equal(await page.locator('.chips-sub:visible').count(),1,'only the chosen sport\'s row');
+    const sub=page.locator(`.chips-sub[data-parent="${sport}"] [data-sub]:not([data-sub=""])`).first();const ids=(await sub.getAttribute('data-sub')).split(' ');await sub.click();
+    const cats=await page.$$eval('#grid > .product-card',cs=>cs.filter(c=>!c.hidden).map(c=>c.dataset.cats.split(' ')));assert(cats.length>0&&cats.every(c=>c.some(x=>ids.includes(x))),'subcategory filter');
+    const brands=await page.$$eval('#brandFilter option',o=>o.map(x=>x.value).filter(Boolean));if(brands.length){await page.selectOption('#brandFilter',brands[0]);assert(await page.$$eval('#grid > .product-card',(cs,b)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.brand===b),brands[0]),'brand filter');}
+    const sizes=await page.$$eval('#sizeFilter option',o=>o.map(x=>x.value).filter(Boolean));if(sizes.length){await page.selectOption('#sizeFilter',sizes[0]);assert(await page.$$eval('#grid > .product-card',(cs,v)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.sizes.split('|').includes(v)),sizes[0]),'size filter');}
+    assert(!(await page.locator('#emptyResult').isVisible()),'filter options never lead to an empty list');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll with filters');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters.png')});
+    await page.locator('#resetFilters').click();assert.equal(await page.locator('#resultCount').textContent(),before,'reset shows everything again');assert(await page.locator('#resetFilters').isHidden(),'reset button hides');}
    await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});
    await page.locator('.cart-line select').first().selectOption('160');await page.locator('.cart-line .qty button').nth(1).click();
    const wa=decodeURIComponent((await page.locator('#whatsappOrder').getAttribute('href')).split('text=')[1]).replace(/[\u00a0\u202f]/g,' ');
