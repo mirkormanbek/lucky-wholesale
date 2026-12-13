@@ -273,3 +273,20 @@ main{display:block}
  body.sheet-open{overflow:hidden}
 }
 @media(max-width:640px){.catalog-main .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.catalog-tools{flex-direction:initial}}
+
+/* Catalog page (13.12.2026): sports with picture tiles of their subcategories. */
+.header-catalog{display:none}
+.catalog-index{padding:24px max(16px,calc((100vw - 1240px)/2)) 40px}
+.catalog-index .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.catalog-index h1{margin:0;font-size:clamp(32px,5vw,52px);letter-spacing:-.02em}
+.cat-jump{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 8px}.cat-jump a{padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;font-weight:600;text-decoration:none}.cat-jump a:hover{border-color:var(--ink)}
+.cat-group{padding-top:26px;scroll-margin-top:80px}
+.cat-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}.cat-group-head h2{margin:0;font-size:26px}.cat-group-head h2 a{text-decoration:none}
+.cat-all{font-weight:700;font-size:14px;white-space:nowrap}
+.cat-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.cat-tile{display:grid;grid-template-rows:auto auto auto;gap:4px;padding:10px 10px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);text-decoration:none;color:var(--ink);transition:border-color .15s,transform .15s}
+.cat-tile:hover{border-color:var(--ink);transform:translateY(-2px)}
+.cat-photo{display:block;aspect-ratio:1;border-radius:12px;background:#f0f1ec;overflow:hidden}.cat-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.cat-name{margin-top:6px;font-weight:700;font-size:16px;line-height:1.2}.cat-count{color:var(--muted);font-size:13px}
+@media(max-width:980px){.header-catalog{display:inline-flex;align-items:center;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-weight:700;font-size:14px;text-decoration:none;color:var(--ink)}}
+@media(max-width:640px){.cat-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cat-group-head h2{font-size:22px}.cat-jump{flex-wrap:nowrap;overflow-x:auto;margin:14px -16px 4px;padding:0 16px 4px;scrollbar-width:none}.cat-jump a{flex:none}}
+@media(max-width:400px){.header-catalog{padding:0 10px;font-size:13px}}

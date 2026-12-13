@@ -6,6 +6,8 @@ RewriteRule ^sitemap\.xml$ sitemap.php [L]
 RewriteRule ^link/?$ link.php [L,QSA]
 RewriteRule ^coaches/?$ coaches.php [L,QSA]
 RewriteRule ^sizes/?$ sizes.php [L,QSA]
+RewriteRule ^catalog/?$ catalog.php [L,QSA]
+RewriteRule ^catalog/([a-z0-9-]+)/?$ index.php?cat=$1 [L,QSA]
 <FilesMatch "^(boot|retail-config|link-config|sizes-data)\.php$">
   Require all denied
 </FilesMatch>

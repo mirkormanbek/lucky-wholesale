@@ -31,7 +31,7 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=7">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=8">';
 }
 
 function retail_header(string $currency): string {
@@ -39,7 +39,7 @@ function retail_header(string $currency): string {
  // The black strip shows only a running promo; "Доставка по всему миру" was removed (owner, 12.12.2026).
  $promo=$pr?'<div class="promo-strip"><strong>'.re($c['promoTitle']).' '.re(retail_promo_until_text($pr['until'])).'</strong><span>'.re($c['promoText']).'</span></div>':'';
  $cur='';foreach(RETAIL_CURRENCIES as $code=>$sign)$cur.='<button type="button" data-currency="'.$code.'" aria-pressed="'.($code===$currency?'true':'false').'">'.$sign.'</button>';
- return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/#catalog">Каталог</a><a href="/delivery.php">Оплата и доставка</a><a href="/sizes">Размеры</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
+ return $promo.'<header class="site-header"><a class="brand" href="/" aria-label="Lucky Sport — на главную"><img src="/lucky-logo.svg" alt="Lucky" width="88" height="67"></a><nav class="main-nav" aria-label="Разделы"><a href="/catalog">Каталог</a><a href="/delivery.php">Оплата и доставка</a><a href="/sizes">Размеры</a><a class="nav-opt" href="'.re($c['optUrl']).'">Оптом для клубов и магазинов →</a></nav><div class="header-actions"><a class="header-catalog" href="/catalog">Каталог</a><div class="currency-switch" role="group" aria-label="Валюта">'.$cur.'</div><button id="cartButton" class="cart-button" type="button" aria-label="Корзина"><span>Корзина</span><b id="cartCount">0</b></button></div></header>';
 }
 
 function retail_terms(bool $compact=false): string {
@@ -68,7 +68,7 @@ function retail_cart_dialog(): string {
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=8"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=9"></script>';}
 // Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.
 function retail_sizes(): array {static $s=null;return $s??($s=require __DIR__.'/sizes-data.php');}
 function retail_size_kind(array $categoryIds): ?string {foreach(retail_sizes() as $k=>$chart)if(in_array($chart['category'],$categoryIds,true))return $k;return null;}

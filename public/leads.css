@@ -166,3 +166,17 @@
 .uniform-page .product-page-note a{color:#b7de2c}
 
 .uniform-kinds{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px;padding:0;list-style:none}.uniform-kinds li{padding:8px 14px;border:1px solid rgba(255,255,255,.18);border-radius:999px;font-size:14px}.uniform-kinds-note{margin:0 0 24px;color:#9aa3a8;font-size:14px}
+
+/* Catalog page (13.12.2026): sports with picture tiles of their subcategories. */
+.catalog-page{max-width:1240px}
+.cat-page-head h1{margin:6px 0 6px;font-size:clamp(32px,5vw,52px)}.cat-page-head p{margin:0;color:#9aa3a8}
+.cat-jump{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}.cat-jump a{padding:8px 14px;border:1px solid #3a4046;border-radius:999px;color:inherit;font-size:14px;font-weight:600;text-decoration:none}.cat-jump a:hover{border-color:#b7de2c}
+.cat-group{padding-top:26px;scroll-margin-top:20px}
+.cat-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}.cat-group-head h2{margin:0;font-size:26px}.cat-group-head h2 a{color:inherit;text-decoration:none}
+.cat-all{color:#b7de2c;font-weight:700;font-size:14px;white-space:nowrap}
+.cat-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.cat-tile{display:grid;gap:4px;padding:10px 10px 14px;border:1px solid #3a4046;border-radius:16px;background:#15191c;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.cat-tile:hover{border-color:#b7de2c;transform:translateY(-2px)}
+.cat-photo{display:block;aspect-ratio:1;border-radius:12px;background:#f4f4f0;overflow:hidden}.cat-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.cat-name{margin-top:6px;font-weight:700;font-size:16px;line-height:1.2}.cat-count{color:#9aa3a8;font-size:13px}
+@media(max-width:640px){.cat-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cat-group-head h2{font-size:22px}.cat-jump{flex-wrap:nowrap;overflow-x:auto;margin:14px -16px 4px;padding:0 16px 4px;scrollbar-width:none}.cat-jump a{flex:none}}
