@@ -64,7 +64,7 @@ $hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточн�
 <p id="emptyResult" class="notice" hidden>Ничего не нашлось. Напишите нам в WhatsApp — подберём.</p>
 <div class="more"><button id="showMore" class="button button-light" type="button" hidden>Показать ещё</button></div>
 </div></div></section>
-<section class="terms-teaser"><div><h2>Оплата, доставка и обмен</h2><p>Доставка по всему миру: Алматы — 1 день, Казахстан — 1–3 дня, Россия — около 2 недель. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.</p></div><a class="button button-light" href="/delivery.php">Подробнее</a></section>
+<section class="terms-teaser"><div><h2>Оплата, доставка и обмен</h2><p>Алматы — 1 день, Казахстан — 1–3 дня, Россия — около 2 недель, другие страны — по договорённости. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.</p></div><a class="button button-light" href="/delivery.php">Подробнее</a></section>
 <?=retail_wholesale_banner()?>
 </main>
 <?=retail_footer()?>

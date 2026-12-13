@@ -17,7 +17,7 @@ try{const q=new URLSearchParams(location.search);for(const k of ['utm_source','u
 
 // Yandex Metrika (retail counter), Do Not Track respected; goals only by name, no personal data.
 const dnt=navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true;
-if(/^[1-9][0-9]{0,11}$/.test(String(boot.metrikaId||''))&&!dnt){window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();const s=document.createElement('script');s.async=true;s.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(s);window.ym(Number(boot.metrikaId),'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:false});}
+if(/^[1-9][0-9]{0,11}$/.test(String(boot.metrikaId||''))&&!dnt){window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();const s=document.createElement('script');s.async=true;s.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(s);window.ym(Number(boot.metrikaId),'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:true});document.querySelectorAll('input,textarea').forEach(e=>e.classList.add('ym-disable-keys'));}
 const goal=name=>{if(window.ym&&boot.metrikaId&&!dnt)window.ym(Number(boot.metrikaId),'reachGoal',name);};
 // Links and buttons with data-goal (coach program, size guide) are Metrika goals.
 document.addEventListener('click',e=>{const g=e.target.closest?.('[data-goal]')?.dataset.goal;if(g&&/^[a-z0-9_]{1,40}$/.test(g))goal(g);});

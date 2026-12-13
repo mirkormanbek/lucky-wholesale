@@ -12,14 +12,14 @@ return [
  // promo_<code> per promo code, link_* on /link (see docs/RETAIL.md).
  'metrikaId'=>'115048436',
  'title'=>'Lucky Sport — экипировка для единоборств',
- 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по всему миру. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.',
- 'tagline'=>'Экипировка для единоборств. Доставка по всему миру.',
+ 'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по Казахстану, России и в другие страны. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.',
+ 'tagline'=>'Экипировка для единоборств.',
  // Promo codes, discount and end date are private (retail-settings.json, edited on /prices/). Public texts only:
  'promoTitle'=>'Новогодняя акция',
  'promoText'=>'промокод из наших постов — скидка или пояс в подарок к кимоно IJF',
  'terms'=>[
   // Delivery: where — how long (no prices, no free-delivery threshold).
-  'delivery'=>['title'=>'Доставка по всему миру','rows'=>[
+  'delivery'=>['title'=>'Доставка','rows'=>[
    ['Алматы','1 день'],
    ['Города Казахстана','1–3 дня'],
    ['Отдалённые регионы Казахстана','7–10 дней'],
