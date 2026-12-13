@@ -68,7 +68,7 @@ function retail_cart_dialog(): string {
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=7"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=8"></script>';}
 // Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.
 function retail_sizes(): array {static $s=null;return $s??($s=require __DIR__.'/sizes-data.php');}
 function retail_size_kind(array $categoryIds): ?string {foreach(retail_sizes() as $k=>$chart)if(in_array($chart['category'],$categoryIds,true))return $k;return null;}

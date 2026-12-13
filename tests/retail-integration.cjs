@@ -35,6 +35,15 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  assert((await get('/product/'+judo.id+'?currency=USD')).body.includes(Math.round(35200/fx.USD)+' $'),'dollars');
  for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
  assert(!home.includes('promo-strip')&&!home.includes('Казахстан и Россия')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no top strip and no "Казахстан и Россия" without a promo (owner, 12.12.2026); old name-patch promo gone');
+ // Retail statistics (13.12.2026): own endpoint, own private file; the wholesale file is untouched; bad events refused.
+ {const send=(body,extra={})=>fetch(origin+'/traffic.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyTraffic','Origin':origin,...extra},body:JSON.stringify(body)});
+  const optFile=path.join(priv,'traffic-state.json'),optBefore=fs.existsSync(optFile)?fs.readFileSync(optFile,'utf8'):null;
+  assert.equal((await send({event:'product_view',id:judo.id,session:'12345678-1234-1234-1234-123456789012',source:'instagram',device:'mobile'})).status,204,'retail event stored');
+  assert.equal((await send({event:'search',session:'12345678-1234-1234-1234-123456789012'})).status,400,'unknown event refused');
+  assert.equal((await send({event:'page_view',session:'12345678-1234-1234-1234-123456789012'},{'Origin':'https://evil.example'})).status,403,'other sites refused');
+  const stats=JSON.parse(fs.readFileSync(path.join(priv,'traffic-retail-state.json'),'utf8'));const day=Object.values(stats.days)[0];
+  assert.equal(day.products[judo.id],1,'product view in the retail file');assert(!JSON.stringify(stats).includes('12345678-1234'),'no raw visitor id');
+  assert.equal(fs.existsSync(optFile)?fs.readFileSync(optFile,'utf8'):null,optBefore,'wholesale statistics untouched');}
  assert(home.includes('id="filterPanel"')&&home.includes('class="fp-subs"')&&home.includes('id="brandList"')&&home.includes('id="sizeList"')&&home.includes('id="filterOpen"')&&/data-brand="[^"]+" data-sizes="/.test(home),'filter panel: categories with subcategories, brand and size, phone button');
  for(const t of ['Алматы','1 день','7–10 дней','около 2 недель','Kaspi Pay','Рассрочка Kaspi','30 дней'])assert(home.includes(t)||(await get('/delivery.php')).body.includes(t),'terms: '+t);
  assert(!(await get('/delivery.php')).body.includes('бесплатн'),'no free-delivery threshold');
@@ -103,6 +112,8 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
   try{const ctx=await browser.newContext({viewport:{width:360,height:800}});await ctx.route(/^https:\/\//,r=>r.abort());const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/?utm_source=vk&utm_campaign=test');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll');
+   {let views=0;for(let i=0;i<30&&!views;i++){await page.waitForTimeout(100);const st=JSON.parse(fs.readFileSync(path.join(priv,'traffic-retail-state.json'),'utf8'));views=Object.values(st.days).reduce((n,d)=>n+(d.events.page_view||0),0);}assert(views>=1,'the page sends its own page view');
+    const st=JSON.parse(fs.readFileSync(path.join(priv,'traffic-retail-state.json'),'utf8'));assert(Object.values(st.days).some(d=>Object.values(d.sessions).some(x=>x.source==='vk'&&x.campaign==='test')),'UTM source and campaign recorded');}
    // Filters: a sport shows its subcategory row; a subcategory, a brand and a size narrow the list; reset brings all back.
    // Phone (360px): the "Фильтры" button opens the full-screen sheet; sport → subcategory → brand → size narrow the list;
    // "Показать N товаров" closes it; tags above the grid remove a filter; "Сбросить всё" brings everything back.
