@@ -95,7 +95,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  retail();
  assert(!(await get('/')).body.includes('promoBox'),'no field without promo or coach codes');
  // Size charts: on a judo kimono card (its sizes highlighted), the guide page and the printable PDF.
- assert(pj.includes('Рост → размер')&&pj.includes('150–155')&&pj.includes('size-has')&&pj.includes('/media/measure-height.pdf')&&pj.includes('https://wa.me/?text='),'size chart on the judo card');
+ assert(pj.includes('data-size-picker')&&pj.includes('id="helpPanel"')&&home.includes('id="helpButton"'),'size picker and help');assert(pj.includes('Рост → размер')&&pj.includes('150–155')&&pj.includes('size-has')&&pj.includes('/media/measure-height.pdf')&&pj.includes('https://wa.me/?text='),'size chart on the judo card');
  assert(!pg.includes('Рост → размер'),'no kimono chart on gloves');
  const sz=(await get('/sizes')).body;for(const v of ['Кимоно для дзюдо','Кимоно для BJJ','Кимоно для карате','200–205','A1L','стройное телосложение','95–110','83,5','320','садиться после первых стирок на 3–5%'])assert(sz.includes(v),'sizes page: '+v);
  const pdf=await fetch(origin+'/media/measure-height.pdf');assert.equal(pdf.status,200);assert((await pdf.arrayBuffer()).byteLength>20000,'size PDF');
@@ -170,7 +170,25 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll with the code');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-cart-coach.png')});
    await page.goto(origin+'/product/'+judo.id+'#sizes');// (Blocked WB photos widen the gallery in this test; the chart itself must fit its column and scroll inside.)
    assert(await page.evaluate(()=>{const w=document.querySelector('#sizes .size-table-wrap'),b=document.querySelector('.product-buy');return w&&w.getBoundingClientRect().right<=b.getBoundingClientRect().right+1&&getComputedStyle(w).overflowX==='auto';}),'size chart fits its column');if(process.env.SHOT_DIR)await page.locator('#sizes').screenshot({path:path.join(process.env.SHOT_DIR,'retail-size-card.png')});
+   // Size picker on the card: 152 cm → 150, "choose" presses the size chip; a weight above the range adds a note.
+   {const box=page.locator('#sizes [data-size-picker]');await box.locator('[data-sp=height]').fill('152');const res=box.locator('.sp-result');await res.waitFor({state:'visible'});
+    assert((await res.textContent()).includes('Ваш размер: 150'),'picker: 152 cm → 150');await res.locator('[data-sp-choose]').click();
+    assert.equal(await page.locator('[data-option=size] [data-size="150"]').getAttribute('aria-pressed'),'true','picker chose the size chip');
+    await box.locator('[data-sp=weight]').fill('70');assert((await res.textContent()).includes('тесноват'),'picker: heavy weight note');}
    await page.goto(origin+'/sizes');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll on /sizes');
+   {const box=page.locator('#judo [data-size-picker]'),res=box.locator('.sp-result'),h=box.locator('[data-sp=height]');
+    await h.fill('135');const t=await res.textContent();assert(t.includes('Ваш размер: 135')&&t.includes('на границе'),'picker: border → larger size\n'+t);
+    await h.fill('120');assert((await res.textContent()).includes('меньше самого маленького'),'picker: below the chart');
+    await h.fill('');assert(await res.isHidden(),'picker: empty height hides the answer');
+    const bjj=page.locator('#bjj [data-size-picker]');await bjj.locator('[data-sp=height]').fill('166');await bjj.locator('[data-sp=weight]').fill('60');
+    const tb=await bjj.locator('.sp-result').textContent();assert(tb.includes('Ваш размер: A1')&&tb.includes('A1L'),'picker: BJJ variant offered\n'+tb);}
+   // "Помощь": opens, shows delivery rows and WhatsApp, closes on Escape.
+   {await page.locator('#helpButton').click();const panel=page.locator('#helpPanel');assert(await panel.isVisible(),'help opens');
+    await panel.locator('summary',{hasText:'Доставка'}).click();assert(await panel.getByText('Алматы').isVisible(),'help: delivery rows');
+    assert((await panel.locator('.button-whatsapp').getAttribute('href')).startsWith('https://wa.me/77066282203?text='),'help: WhatsApp');
+    assert(await page.evaluate(()=>{const r=document.getElementById('helpPanel').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'help fits the phone');
+    if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-help-phone.png')});
+    await page.keyboard.press('Escape');assert(await panel.isHidden(),'help closes on Escape');}
    await page.goto(origin+'/coaches');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll on /coaches');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-coaches.png'),fullPage:true});
    assert.deepEqual(errors,[]);
    console.log('PASS retail browser 360px: add to cart, optional size, WhatsApp text with total and UTM, no-WhatsApp form, product page buy link, coach code in the WhatsApp text, size chart and info pages without horizontal scroll.');

@@ -13,7 +13,7 @@ $c=rc();$charts=retail_sizes();
 <nav class="size-tabs" aria-label="Виды кимоно"><?php foreach($charts as $k=>$chart):?><a href="#<?=re($k)?>"><?=re($chart['title'])?></a><?php endforeach;?></nav>
 <?php foreach($charts as $k=>$chart):?>
 <section class="info-block size-section" id="<?=re($k)?>"><h2><?=re($chart['title'])?></h2>
-<h3>Размер по росту и весу</h3><?=retail_size_fit_table($k)?><?=retail_size_notes($k)?>
+<?=retail_size_picker($k)?><h3>Размер по росту и весу</h3><?=retail_size_fit_table($k)?><?=retail_size_notes($k)?>
 <h3>Мерки кимоно</h3><?=retail_size_measure_table($k)?>
 </section>
 <?php endforeach;?>

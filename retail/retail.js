@@ -209,3 +209,44 @@ save();if(currency!=='KZT')setCurrency(currency);
  const sync=()=>{const over=row.scrollWidth>row.clientWidth+4;nav.hidden=!over||matchMedia('(max-width:640px)').matches;back.disabled=row.scrollLeft<=4;next.disabled=row.scrollLeft+row.clientWidth>=row.scrollWidth-4;};
  nav.addEventListener('click',e=>{const b=e.target.closest('[data-sports-scroll]');if(b)row.scrollBy({left:Number(b.dataset.sportsScroll)*Math.max(200,row.clientWidth*0.8)});});
  row.addEventListener('scroll',sync,{passive:true});addEventListener('resize',sync);sync();})();
+
+// "Подобрать размер по росту": the size whose height range holds the height; on a border of two sizes — the larger one
+// (kimono shrinks 3–5%). The weight, if given, narrows the choice or adds a note. On a product page the size can be chosen.
+document.querySelectorAll('[data-size-picker]').forEach(box=>{
+ const {rows,own}=JSON.parse(box.dataset.sizePicker),out=box.querySelector('.sp-result');
+ const h=box.querySelector('[data-sp=height]'),w=box.querySelector('[data-sp=weight]');let shown=false;
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+ const ask=t=>`<a href="${waLink('Здравствуйте! Помогите подобрать размер кимоно. '+t)}" target="_blank" rel="noopener" data-goal="size_picker_whatsapp">Спросить в WhatsApp</a>`;
+ function render(){
+  const height=Number(h.value),weight=Number(w.value)||0;
+  if(!(height>=80&&height<=230)){out.hidden=true;return;}
+  const facts=`Рост ${height} см${weight?', вес '+weight+' кг':''}.`;
+  const first=rows[0],last=rows[rows.length-1];
+  let m=rows.map((r,i)=>({r,i})).filter(x=>height>=x.r[1]&&height<=x.r[2]);
+  if(!m.length){out.hidden=false;out.innerHTML=`<p>${height<first[1]?'Рост меньше самого маленького размера ('+esc(first[0])+')':'Рост больше самого большого размера ('+esc(last[0])+')'} — подскажем вариант. ${ask(facts)}</p>`;return;}
+  const byHeight=m.length;
+  if(weight){const mw=m.filter(x=>weight>=x.r[3]&&weight<=x.r[4]);if(mw.length)m=mw;}
+  m.sort((a,b)=>Math.abs(height-(a.r[1]+a.r[2])/2)-Math.abs(height-(b.r[1]+b.r[2])/2)||b.i-a.i);
+  const best=m[0].r,missing=own.length&&!own.includes(best[0]);
+  let html=`<p class="sp-size">Ваш размер: <b>${esc(best[0])}</b>${best[5]?' <span class="muted">('+esc(best[5])+')</span>':''}</p>`;
+  if(byHeight>1&&m.length===byHeight&&m[0].i>Math.min(...m.map(x=>x.i)))html+='<p>Рост на границе двух размеров — берём больший: после стирки кимоно садится на 3–5%.</p>';
+  const alt=m.slice(1).filter(x=>x.r[5]||(height>x.r[1]&&height<x.r[2]));if(alt.length)html+=`<p>Также подойдёт: ${alt.map(x=>esc(x.r[0])+(x.r[5]?' — '+esc(x.r[5]):'')).join('; ')}.</p>`;
+  if(weight&&(weight>best[4]||weight<best[3]))html+=`<p>По весу размер может быть ${weight>best[4]?'тесноват':'свободным'} — уточним в WhatsApp.</p>`;
+  if(missing)html+='<p>Этого размера нет в этой модели — подскажем похожую модель.</p>';
+  else if(own.length&&document.querySelector(`[data-option=size] [data-size="${CSS.escape(best[0])}"]`))html+=`<button type="button" class="button button-small" data-sp-choose="${esc(best[0])}">Выбрать размер ${esc(best[0])}</button>`;
+  html+=`<p class="sp-ask">Сомневаетесь? ${ask(facts+' Предложили размер '+best[0]+'.')}</p>`;
+  out.innerHTML=html;out.hidden=false;
+  if(!shown){shown=true;goal('size_picker_used');}
+ }
+ h.addEventListener('input',render);w.addEventListener('input',render);
+ out.addEventListener('click',e=>{const b=e.target.closest('[data-sp-choose]');if(!b)return;const chip=document.querySelector(`[data-option=size] [data-size="${CSS.escape(b.dataset.spChoose)}"]`);
+  if(chip&&chip.getAttribute('aria-pressed')!=='true')chip.click();b.textContent='Размер '+b.dataset.spChoose+' выбран ✓';chip?.closest('.option')?.scrollIntoView({behavior:'smooth',block:'center'});});
+});
+
+// "Помощь": a small panel with short answers and WhatsApp; closes on ×, Escape or a click outside.
+(()=>{const btn=$('helpButton'),panel=$('helpPanel');if(!btn||!panel)return;
+ const set=open=>{panel.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open){goal('help_open');$('helpClose').focus();}};
+ btn.addEventListener('click',()=>set(panel.hidden));$('helpClose').addEventListener('click',()=>{set(false);btn.focus();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){set(false);btn.focus();}});
+ document.addEventListener('click',e=>{if(!panel.hidden&&!panel.contains(e.target)&&!btn.contains(e.target))set(false);});
+ panel.addEventListener('toggle',e=>{if(e.target.open)panel.querySelectorAll('details').forEach(d=>{if(d!==e.target)d.open=false;});},true);})();
