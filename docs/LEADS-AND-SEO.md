@@ -112,9 +112,9 @@ php -S 127.0.0.1:4235 -t public scripts/dev-router.php
 
 ## Страница «Форма для клуба»
 
-`/club-uniform` (`public/club-uniform.php`) — кимоно с логотипом клуба: шаги, срок около 1,5 месяца, минимальный
+`/club-uniform` (`public/club-uniform.php`) — форма и экипировка с логотипом клуба (индивидуальный дизайн под любую экипировку, 13.12.2026): шаги, срок около 1,5 месяца, минимальный
 тираж уточняет менеджер, именные нашивки за 2 дня. Заявка — общая форма; сервер узнаёт страницу по адресу и
-ставит первой строкой «ФОРМА ДЛЯ КЛУБА — кимоно с логотипом клуба» (`lead_message`, тест `tests/leads-domain.test.php`).
+ставит первой строкой «ФОРМА ДЛЯ КЛУБА — экипировка с логотипом клуба» (`lead_message`, тест `tests/leads-domain.test.php`).
 Кнопки страницы и блока для магазинов — цели Метрики через `data-goal` (`club_uniform_form`, `club_uniform_whatsapp`,
 `club_uniform_telegram`, `partner_whatsapp`, `partner_telegram`).
 

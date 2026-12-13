@@ -5,7 +5,7 @@ declare(strict_types=1);
 // after this moment. Links to luckysport.kz and opt.luckysport.kz get the visitor's utm_* parameters added.
 return [
  'title'=>'Lucky Sport — экипировка для единоборств',
- 'subtitle'=>'Доставка по всему миру',
+ 'subtitle'=>'Розница и опт для клубов и магазинов',
  'buttons'=>[
   ['text'=>'Заказать в WhatsApp','url'=>'https://wa.me/77066282203','goal'=>'link_whatsapp','style'=>'whatsapp'],
   ['text'=>'Каталог и цены','url'=>'https://luckysport.kz','goal'=>'link_catalog','style'=>'main'],

@@ -5,7 +5,7 @@ header('Content-Type: text/html; charset=utf-8');header('Cache-Control: private,
 $c=rc();$data=retail_data();$currency=retail_currency();
 $slug=$_GET['slug']??'';$p=null;if(is_string($slug)&&strlen($slug)<200)foreach($data['products'] as $item)if($item['id']===$slug){$p=$item;break;}
 if(!$p){http_response_code(404);?><!doctype html><html lang="ru"><head><?=retail_head('Товар не найден — Lucky Sport','Товар не найден.','/')?><meta name="robots" content="noindex"></head><body><?=retail_header($currency)?><main class="page-narrow"><h1>Товар не найден</h1><p>Возможно, он закончился. Посмотрите <a href="/#catalog">каталог</a> или напишите нам в WhatsApp.</p></main><?=retail_footer()?><?=retail_page_end($currency)?></body></html><?php exit;}
-$description=trim(strip_tags($p['description']))?:$p['title'].' — купить в Lucky Sport. Доставка по всему миру.';
+$description=trim(strip_tags($p['description']))?:$p['title'].' — купить в Lucky Sport.';
 $meta=preg_replace('/\s+/u',' ',mb_substr($description,0,170));
 $photos='';foreach($p['photos'] as $i=>$src)$photos.='<img src="'.re($src).'" alt="'.re($p['title']).'" loading="'.($i?'lazy':'eager').'">';
 if($photos==='')$photos='<span class="no-photo">Фото скоро</span>';
