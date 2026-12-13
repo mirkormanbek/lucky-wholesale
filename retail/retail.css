@@ -290,3 +290,32 @@ main{display:block}
 @media(max-width:980px){.header-catalog{display:inline-flex;align-items:center;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-weight:700;font-size:14px;text-decoration:none;color:var(--ink)}}
 @media(max-width:640px){.cat-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cat-group-head h2{font-size:22px}.cat-jump{flex-wrap:nowrap;overflow-x:auto;margin:14px -16px 4px;padding:0 16px 4px;scrollbar-width:none}.cat-jump a{flex:none}}
 @media(max-width:400px){.header-catalog{padding:0 10px;font-size:13px}}
+/* Size picker (product page and /sizes) */
+.size-picker{margin:0 0 12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.size-picker-title{margin:0 0 10px;font-weight:800}
+.sp-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sp-fields label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.sp-fields input{width:100%;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:16px;background:#fff}
+.sp-fields input:focus{outline:2px solid var(--lime);outline-offset:1px}
+.sp-result{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f1f8d8;font-size:14px}
+.sp-result p{margin:0 0 6px}.sp-result p:last-child{margin:0}.sp-result .button{margin:4px 0 8px}
+.sp-size{font-size:16px}.sp-size b{font-size:22px}
+.sp-ask a,.sp-result a{color:var(--ink);font-weight:700}
+@media(max-width:420px){.sp-fields{grid-template-columns:1fr}}
+/* "Помощь" button and panel */
+.help-fab{position:fixed;right:16px;bottom:16px;z-index:25;display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 18px 0 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:800;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.14)}
+.help-fab span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--lime);font-size:16px}
+.help-fab:hover{border-color:var(--ink)}
+body:has(.toast:not([hidden])) .help-fab{display:none}
+.help-panel{position:fixed;right:16px;bottom:74px;z-index:26;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:0 24px 60px rgba(0,0,0,.2)}
+.help-panel[hidden]{display:none}
+.help-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}.help-head h2{margin:0;font-size:20px}
+.help-item{border-top:1px solid var(--line)}
+.help-item summary{display:flex;justify-content:space-between;align-items:center;padding:13px 0;font-weight:700;cursor:pointer;list-style:none}
+.help-item summary::-webkit-details-marker{display:none}
+.help-item summary::after{content:"+";font-size:20px;color:var(--muted)}.help-item[open] summary::after{content:"−"}
+.help-item>div{padding:0 0 12px;font-size:14px;color:var(--muted)}.help-item p{margin:0 0 8px}.help-item a{color:var(--ink);font-weight:700}
+.help-item .term-rows li:first-child{border-top:0}
+.help-panel .button-whatsapp{margin-top:8px}
+.help-alt{margin:8px 0 0;text-align:center;font-size:13px;color:var(--muted)}.help-alt a{color:var(--ink)}
+@media(max-width:640px){.help-fab{right:12px;bottom:12px;height:44px;padding:0 8px}.help-fab{font-size:0;gap:0}.help-fab span{font-size:16px}.help-panel{right:8px;left:8px;bottom:64px;width:auto}}

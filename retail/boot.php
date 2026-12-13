@@ -31,7 +31,7 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=8">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=9">';
 }
 
 function retail_header(string $currency): string {
@@ -68,7 +68,22 @@ function retail_cart_dialog(): string {
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastOpen">Оформить</button></div>';
 }
 
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=9"></script>';}
+// Floating "Помощь" button on every page: short answers (size, delivery, payment, returns, wholesale) and WhatsApp.
+function retail_help(): string {
+ $c=rc();$t=$c['terms'];$rows=function(array $block): string {$o='<ul class="term-rows">';foreach($block['rows'] as $r)$o.='<li><span>'.re($r[0]).'</span><b>'.re($r[1]).'</b></li>';return $o.'</ul>';};
+ $items=[
+  ['Как выбрать размер','<p>Кимоно выбирают по росту: измерьте рост без обуви и введите его в подборе размера — покажем подходящий. Если рост на границе двух размеров, берите больший: после стирки кимоно садится на 3–5%.</p><p><a href="/sizes" data-goal="help_sizes">Подобрать размер и таблицы →</a></p>'],
+  [$t['delivery']['title'],$rows($t['delivery'])],
+  [$t['payment']['title'],$rows($t['payment'])],
+  [$t['exchange']['title'],$rows($t['exchange']).'<p>Если размер не подошёл — напишите нам, поменяем.</p>'],
+  ['Заказ для клуба или магазина','<p>От 5 штук — оптовые цены, форма с логотипом клуба и счёт для организации.</p><p><a href="'.re($c['optUrl']).'" data-goal="help_opt">Оптовый сайт →</a></p>'],
+ ];
+ $list='';foreach($items as $i)$list.='<details class="help-item"><summary>'.re($i[0]).'</summary><div>'.$i[1].'</div></details>';
+ return '<button type="button" id="helpButton" class="help-fab" aria-expanded="false" aria-controls="helpPanel"><span aria-hidden="true">?</span>Помощь</button>'
+  .'<section id="helpPanel" class="help-panel" aria-labelledby="helpTitle" hidden><div class="help-head"><h2 id="helpTitle">Чем помочь?</h2><button type="button" class="icon-button" id="helpClose" aria-label="Закрыть">×</button></div>'.$list
+  .'<a class="button button-whatsapp" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! У меня вопрос: ').'" target="_blank" rel="noopener" data-goal="help_whatsapp">Спросить в WhatsApp</a><p class="help-alt">или в Telegram: <a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">@'.re($c['telegram']).'</a></p></section>';
+}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_help().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=10"></script>';}
 // Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.
 function retail_sizes(): array {static $s=null;return $s??($s=require __DIR__.'/sizes-data.php');}
 function retail_size_kind(array $categoryIds): ?string {foreach(retail_sizes() as $k=>$chart)if(in_array($chart['category'],$categoryIds,true))return $k;return null;}
@@ -87,6 +102,13 @@ function retail_size_measure_table(string $kind): string {
  return $h.'</tbody></table></div>';
 }
 function retail_size_notes(string $kind): string {$h='';foreach(retail_sizes()[$kind]['notes'] as $n)$h.='<p class="size-note">'.re($n).'</p>';return $h;}
+// "Подобрать размер по росту": height (and optional weight) → size, computed in the browser from the same chart.
+// $own — the product's sizes (a size the model lacks is flagged); empty on the size guide page.
+function retail_size_picker(string $kind,array $own=[]): string {
+ $rows=[];foreach(retail_sizes()[$kind]['fit'] as $size=>$r)$rows[]=[(string)$size,$r[0],$r[1],$r[2],$r[3],$r[4]??''];
+ $id='sp-'.$kind;
+ return '<div class="size-picker" data-size-picker="'.re(retail_json(['rows'=>$rows,'own'=>array_map('strval',$own)])).'"><p class="size-picker-title">Подобрать размер по росту</p><div class="sp-fields"><label for="'.$id.'-h">Рост, см<input id="'.$id.'-h" type="number" inputmode="numeric" min="80" max="230" placeholder="например, 142" data-sp="height"></label><label for="'.$id.'-w">Вес, кг<input id="'.$id.'-w" type="number" inputmode="numeric" min="10" max="200" placeholder="необязательно" data-sp="weight"></label></div><div class="sp-result" role="status" aria-live="polite" hidden></div></div>';
+}
 // The printable "Измерь рост ребёнка" sheet and a ready WhatsApp message with its link.
 const RETAIL_SIZE_PDF='/media/measure-height.pdf';
 function retail_size_pdf_share(): string {return 'https://wa.me/?text='.rawurlencode('Как измерить рост ребёнка и выбрать размер кимоно: '.rc()['origin'].RETAIL_SIZE_PDF);}
@@ -94,7 +116,7 @@ function retail_size_pdf_share(): string {return 'https://wa.me/?text='.rawurlen
 function retail_size_block(array $p): string {
  $kind=retail_size_kind($p['categoryIds']??[]);if($kind===null)return '';
  $missing=array_values(array_filter($p['sizes'],fn($s)=>!isset(retail_sizes()[$kind]['fit'][(string)$s])));
- return '<section class="size-guide" id="sizes"><h2>Рост → размер</h2>'.retail_size_fit_table($kind,$p['sizes'])
+ return '<section class="size-guide" id="sizes"><h2>Рост → размер</h2>'.retail_size_picker($kind,$p['sizes']).retail_size_fit_table($kind,$p['sizes'])
   .($missing?'<p class="size-note">Размер '.re(implode(', ',$missing)).' — подскажем в WhatsApp.</p>':'')
   .retail_size_notes($kind)
   .'<div class="size-links"><a class="button button-small" href="/sizes#'.re($kind).'" data-goal="size_table_open">Все размеры и мерки</a><a class="button button-small button-ghost" href="'.RETAIL_SIZE_PDF.'" target="_blank" rel="noopener" data-goal="size_pdf_open">PDF: как измерить рост</a><a class="button button-small button-ghost" href="'.re(retail_size_pdf_share()).'" target="_blank" rel="noopener" data-goal="size_pdf_share">Отправить PDF в WhatsApp</a></div></section>';
