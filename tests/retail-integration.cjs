@@ -16,7 +16,7 @@ file('pricing-settings.json',{categoryMarkupPercent:{default:30,judo:45},russiaS
 const retail=(over={})=>file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:[onOrder.id]},...over});
 retail();
 fs.mkdirSync(path.join(work,'scripts'));const router=path.join(work,'scripts','router.php');
-fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if(preg_match('~^/(link|coaches|sizes)$~D',$path,$m)){require $r.'/'.$m[1].'.php';return true;}return false;`);
+fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if(preg_match('~^/(link|coaches|sizes|catalog)$~D',$path,$m)){require $r.'/'.$m[1].'.php';return true;}if(preg_match('~^/catalog/([a-z0-9-]+)$~D',$path,$m)){$_GET['cat']=$m[1];require $r.'/index.php';return true;}return false;`);
 let deliveries=[];const telegram=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;deliveries.push(JSON.parse(b));res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,result:{message_id:deliveries.length}}));});
 const get=async u=>{const r=await fetch(origin+u);return {status:r.status,body:await r.text()};};
 const tg='123456789:LOCAL_TEST_PLACEHOLDER_NOT_REAL';
@@ -35,6 +35,15 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  assert((await get('/product/'+judo.id+'?currency=USD')).body.includes(Math.round(35200/fx.USD)+' $'),'dollars');
  for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
  assert(!home.includes('promo-strip')&&!home.includes('Казахстан и Россия')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no top strip and no "Казахстан и Россия" without a promo (owner, 12.12.2026); old name-patch promo gone');
+ // Catalog page and category addresses (13.12.2026): tiles link to /catalog/<id>; a category page has its own title,
+ // canonical and h1 and opens with the filter chosen; an unknown id is a 404; the sitemap lists them.
+ {const cat=await (await fetch(origin+'/catalog')).text();assert(cat.includes('<h1>Каталог</h1>')&&cat.includes('class="cat-tile"'),'catalog page');
+  const links=[...cat.matchAll(/class="cat-tile" href="\/catalog\/([a-z0-9-]+)"/g)].map(m=>m[1]);assert(links.length>3,'subcategory tiles');
+  const one=await fetch(origin+'/catalog/'+links[0]);const body=await one.text();assert.equal(one.status,200);
+  assert(body.includes('<link rel="canonical" href="https://luckysport.kz/catalog/'+links[0]+'">')||body.includes('/catalog/'+links[0]+'">'),'own canonical');
+  assert(/<h1>[^<]+<\/h1>/.test(body)&&body.includes('data-init-sport="')&&!body.includes('class="hero"'),'category page: h1, filter chosen, no hero');
+  assert.equal((await fetch(origin+'/catalog/no-such-cat')).status,404,'unknown category 404');
+  const map=await (await fetch(origin+'/sitemap.xml')).text();assert(map.includes('/catalog</loc>')&&map.includes('/catalog/'+links[0]+'</loc>'),'sitemap lists catalog pages');}
  // Retail statistics (13.12.2026): own endpoint, own private file; the wholesale file is untouched; bad events refused.
  {const send=(body,extra={})=>fetch(origin+'/traffic.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyTraffic','Origin':origin,...extra},body:JSON.stringify(body)});
   const optFile=path.join(priv,'traffic-state.json'),optBefore=fs.existsSync(optFile)?fs.readFileSync(optFile,'utf8'):null;
@@ -136,7 +145,14 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    {const desk=await ctx.newPage();await desk.setViewportSize({width:1280,height:900});await desk.goto(origin+'/');assert(await desk.locator('#filterPanel').isVisible()&&await desk.locator('#filterOpen').isHidden(),'left column on a computer');
     const sport=await desk.evaluate(()=>document.querySelector('.fp-subs').dataset.parent);await desk.locator(`.fp-cat[data-filter="${sport}"]`).click();
     assert(await desk.$$eval('#grid > .product-card',(cs,s)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.cats.split(' ').includes(s)),sport),'desktop category filter');
-    if(process.env.SHOT_DIR)await desk.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters-desktop.png')});await desk.close();}
+    if(process.env.SHOT_DIR)await desk.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters-desktop.png')});
+    assert.equal(new URL(desk.url()).pathname,'/catalog/'+sport,'choosing a sport gives it an address');
+    await desk.goto(origin+'/catalog');if(process.env.SHOT_DIR)await desk.screenshot({path:path.join(process.env.SHOT_DIR,'retail-catalog-desktop.png')});
+    const tile=desk.locator('.cat-tile').first();const href=await tile.getAttribute('href');await tile.click();await desk.waitForURL('**'+href);
+    const key=href.split('/').pop();const ids=await desk.evaluate(k=>{const b=document.querySelector(`.fp-sub[data-key="${k}"]`);return b&&b.getAttribute('aria-pressed')==='true'?b.dataset.sub.split(' '):null;},key);
+    assert(ids,'subcategory chosen on its page');assert(await desk.$$eval('#grid > .product-card',(cs,ids)=>{const v=cs.filter(c=>!c.hidden);return v.length>0&&v.every(c=>c.dataset.cats.split(' ').some(x=>ids.includes(x)));},ids),'only that subcategory shown');
+    await desk.close();}
+   {await page.goto(origin+'/catalog');assert(await page.locator('.header-catalog').isVisible(),'catalog button in the phone header');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'catalog page fits the phone');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-catalog-phone.png')});await page.goBack();}
    await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});
    await page.locator('.cart-line select').first().selectOption('160');await page.locator('.cart-line .qty button').nth(1).click();
    const wa=decodeURIComponent((await page.locator('#whatsappOrder').getAttribute('href')).split('text=')[1]).replace(/[\u00a0\u202f]/g,' ');

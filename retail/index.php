@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/boot.php';
+require __DIR__.'/boot.php';require_once retail_opt_root().'/catalog-tree.php';
 header('Content-Type: text/html; charset=utf-8');header('Cache-Control: private, no-cache');header('Vary: Cookie');
 $c=rc();$data=retail_data();$currency=retail_currency();
 $byId=[];foreach($data['categories'] as $cat)$byId[$cat['id']]=$cat;
@@ -20,31 +20,38 @@ foreach($products as $i=>$p){
   .'</div></article>';
 }
 $chips='<button type="button" class="chip" data-filter="" aria-pressed="true">Все</button>';
-$groups=[];foreach($data['categories'] as $cat){$parent=$cat['parentId']??null;if(($parent==='combat'||($parent===null&&$cat['id']!=='combat'))&&!empty($count[$cat['id']]))$groups[]=$cat;}
-usort($groups,fn($a,$b)=>($count[$b['id']]<=>$count[$a['id']]));
+$catalogTree=catalog_tree($products,$data['categories'],fn($p)=>(string)($p['photos'][0]??''));$groups=$catalogTree['groups'];
 // Sport cards with pictures (same images as the wholesale site) — a quick way into the catalog.
 $images=['combat-boxing-mma'=>'boxing-mma','mma'=>'mma','judo'=>'judo','bjj'=>'bjj','karate'=>'karate','kickboxing'=>'kickboxing','muay-thai'=>'muay-thai','sambo'=>'sambo','wrestling'=>'wrestling','football'=>'football','basketball'=>'basketball','volleyball'=>'volleyball'];
 $word=fn(int $n)=>$n%10===1&&$n%100!==11?'товар':($n%10>=2&&$n%10<=4&&($n%100<10||$n%100>=20)?'товара':'товаров');
-$sports='';foreach($groups as $g){$img=rtrim($c['assetOrigin'],'/').'/images/sports/'.($images[$g['id']]??'other').'.png';$sports.='<a class="sport-card" href="/?sport='.re($g['id']).'#catalog" data-sport="'.re($g['id']).'"><span class="sport-name">'.re(preg_replace('~BJJ\s*/\s*~u','',$g['name'])).'</span><span class="sport-count">'.$count[$g['id']].' '.$word($count[$g['id']]).'</span><img src="'.re($img).'" alt="" loading="lazy"></a>';}
+$sports='';foreach($groups as $g){$img=rtrim($c['assetOrigin'],'/').'/images/sports/'.($images[$g['id']]??'other').'.png';$sports.='<a class="sport-card" href="/catalog/'.re($g['id']).'" data-sport="'.re($g['id']).'"><span class="sport-name">'.re(preg_replace('~BJJ\s*/\s*~u','',$g['name'])).'</span><span class="sport-count">'.$count[$g['id']].' '.$word($count[$g['id']]).'</span><img src="'.re($img).'" alt="" loading="lazy"></a>';}
 // Catalog filters (owner, 13.12.2026: "сделай по базе UX удобным и для пк и для телефонов"). One panel for both:
 // a left column on a computer, a full-screen sheet behind the "Фильтры" button on a phone. Category is a list of sports;
 // the chosen sport opens its subcategories (same names merged, e.g. two "Щитки" under ММА). Brand and size are
 // checkboxes filled by retail.js from the cards of the chosen category. On a phone, one scrollable row of sports stays above the grid.
 $clean=fn(string $n)=>preg_replace('~BJJ\s*/\s*~u','',$n);
-foreach($groups as $g)$chips.='<button type="button" class="chip" data-filter="'.re($g['id']).'" aria-pressed="false">'.re($clean($g['name'])).' <span>'.$count[$g['id']].'</span></button>';
+foreach($groups as $g)$chips.='<button type="button" class="chip" data-filter="'.re($g['id']).'" aria-pressed="false">'.re($g['name']).' <span>'.$g['count'].'</span></button>';
 $tree='<li><button type="button" class="fp-cat" data-filter="" aria-pressed="true"><span>Все товары</span><span class="fp-n">'.count($products).'</span></button></li>';
-foreach($groups as $g){$names=[];foreach($data['categories'] as $cat)if(($cat['parentId']??null)===$g['id']&&!empty($count[$cat['id']])){$n=$clean($cat['name']);$names[$n]['ids'][]=$cat['id'];$names[$n]['count']=($names[$n]['count']??0)+$count[$cat['id']];}
- uasort($names,fn($a,$b)=>$b['count']<=>$a['count']);
- $sub='';if(count($names)>1)foreach($names as $n=>$x)$sub.='<li><button type="button" class="fp-sub" data-sub="'.re(implode(' ',$x['ids'])).'" aria-pressed="false"><span>'.re($n).'</span><span class="fp-n">'.$x['count'].'</span></button></li>';
- $tree.='<li><button type="button" class="fp-cat" data-filter="'.re($g['id']).'" aria-pressed="false"><span>'.re($clean($g['name'])).'</span><span class="fp-n">'.$count[$g['id']].'</span></button>'.($sub?'<ul class="fp-subs" data-parent="'.re($g['id']).'" hidden>'.$sub.'</ul>':'').'</li>';}
+foreach($groups as $g){
+ $sub='';if(count($g['subs'])>1)foreach($g['subs'] as $x)$sub.='<li><button type="button" class="fp-sub" data-sub="'.re(implode(' ',$x['ids'])).'" data-key="'.re($x['key']).'" aria-pressed="false"><span>'.re($x['name']).'</span><span class="fp-n">'.$x['count'].'</span></button></li>';
+ $tree.='<li><button type="button" class="fp-cat" data-filter="'.re($g['id']).'" aria-pressed="false"><span>'.re($g['name']).'</span><span class="fp-n">'.$g['count'].'</span></button>'.($sub?'<ul class="fp-subs" data-parent="'.re($g['id']).'" hidden>'.$sub.'</ul>':'').'</li>';}
+// Category pages /catalog/<id> (owner, 13.12.2026): the same page with the sport or subcategory chosen, its own title,
+// description and address; an unknown id is a 404 with the whole catalog.
+$cat=is_string($_GET['cat']??null)?$_GET['cat']:'';$found=$cat!==''?catalog_tree_find($catalogTree,$cat):null;if($cat!==''&&!$found)http_response_code(404);
+$pageTitle=$c['title'];$pageDesc=$c['description'];$pagePath='/';$h2='Выберите экипировку';$initSport='';$initSub='';
+if($found){$g=$found['group'];$x=$found['sub'];$name=$x?$x['name']:$g['name'];$n=$x?$x['count']:$g['count'];
+ $h2=$x?$x['name'].' · '.$g['name']:$g['name'];$pageTitle=$h2.' — купить в Lucky Sport';$pagePath='/catalog/'.($x?$x['key']:$g['id']);
+ $pageDesc=$name.' — '.$n.' '.$word($n).' в Lucky Sport: цены в ₸, ₽ и $, Kaspi Pay и рассрочка, обмен и возврат 30 дней. Заказ в WhatsApp.';
+ $initSport=$g['id'];$initSub=$x&&count($g['subs'])>1?implode(' ',$x['ids']):'';}
 $hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточняйте у менеджера в WhatsApp.</p>';
-?><!doctype html><html lang="ru"><head><?=retail_head($c['title'],$c['description'],'/')?></head><body>
+?><!doctype html><html lang="ru"><head><?=retail_head($pageTitle,$pageDesc,$pagePath)?></head><body>
 <?=retail_header($currency)?>
 <main>
-<section class="hero"><div class="hero-text"><h1>Экипировка для единоборств</h1><p class="hero-lead">Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Закажите в пару кликов — оформим в WhatsApp.</p><div class="hero-actions"><a class="button" href="#catalog">Смотреть каталог</a><a class="button button-light" href="https://wa.me/<?=re($c['whatsapp'])?>" target="_blank" rel="noopener">Написать в WhatsApp</a></div></div>
+<?php if(!$found):?><section class="hero"><div class="hero-text"><h1>Экипировка для единоборств</h1><p class="hero-lead">Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Закажите в пару кликов — оформим в WhatsApp.</p><div class="hero-actions"><a class="button" href="#catalog">Смотреть каталог</a><a class="button button-light" href="https://wa.me/<?=re($c['whatsapp'])?>" target="_blank" rel="noopener">Написать в WhatsApp</a></div></div>
 </section>
 <section class="sports" aria-labelledby="sportsTitle"><div class="section-head"><h2 id="sportsTitle">Виды спорта</h2><div class="sports-nav" hidden><button type="button" data-sports-scroll="-1" aria-label="Назад">‹</button><button type="button" data-sports-scroll="1" aria-label="Вперёд">›</button></div></div><div class="sports-grid"><?=$sports?></div></section>
-<section id="catalog" class="catalog"><div class="section-head"><p class="kicker">Каталог</p><h2>Выберите экипировку</h2></div><?=$hidden?>
+<?php endif;?>
+<section id="catalog" class="catalog"><div class="section-head"><p class="kicker"><a href="/catalog">Каталог</a></p><?php $hTag=$found?'h1':'h2';?><<?=$hTag?>><?=re($h2)?></<?=$hTag?>></div><?=$hidden?>
 <div class="catalog-layout">
 <aside id="filterPanel" class="filter-panel" aria-label="Фильтры" tabindex="-1">
 <div class="fp-head"><h2>Фильтры</h2><button id="filterClose" type="button" class="fp-close" aria-label="Закрыть фильтры">×</button></div>
@@ -60,7 +67,7 @@ $hidden=$data['settingsState']==='ok'?'':'<p class="notice">Цены уточн�
 <div class="chips quick-chips" role="group" aria-label="Вид спорта"><?=$chips?></div>
 <div id="activeFilters" class="active-filters" hidden></div>
 <p id="resultCount" class="result-count"><?=count($products)?> товаров</p>
-<div id="grid" class="grid"><?=$cards?></div>
+<div id="grid" class="grid" data-init-sport="<?=re($initSport)?>" data-init-sub="<?=re($initSub)?>"><?=$cards?></div>
 <p id="emptyResult" class="notice" hidden>Ничего не нашлось. Напишите нам в WhatsApp — подберём.</p>
 <div class="more"><button id="showMore" class="button button-light" type="button" hidden>Показать ещё</button></div>
 </div></div></section>
