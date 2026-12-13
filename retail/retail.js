@@ -98,41 +98,71 @@ function setCurrency(c){currency=c;document.cookie='lucky_retail_currency='+c+';
  document.querySelectorAll('[data-price-kzt]').forEach(el=>{const v=el.dataset[{KZT:'priceKzt',RUB:'priceRub',USD:'priceUsd'}[c]];if(v)el.textContent=money(Number(v));});
  if($('cartDialog').open)renderCart();}
 
-// Catalog: sport chips, subcategory chips, brand and size, search, sort, show more.
+// Catalog filters: one state, shown in the filter panel (left column on a computer, a sheet on a phone), the quick
+// sport row and the active-filter tags. Brand and size are multi-select facets; each facet's counts take the other
+// filters into account, so an option never leads to an empty list.
 const grid=$('grid');
-if(grid){const cards=[...grid.children];let filter='',sub=[],brand='',size='',query='',limit=24;
+if(grid){const cards=[...grid.children];const st={filter:'',sub:[],brands:new Set(),sizes:new Set(),query:'',limit:24,allBrands:false};
+ const panel=$('filterPanel'),mq=matchMedia('(max-width:900px)');
+ const word=n=>n%10===1&&n%100!==11?'товар':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'товара':'товаров';
  const sizesOf=c=>c.dataset.sizes?c.dataset.sizes.split('|'):[];
- const inCat=c=>(!filter||c.dataset.cats.split(' ').includes(filter))&&(!sub.length||c.dataset.cats.split(' ').some(x=>sub.includes(x)));
- const sizeKey=v=>{const n=parseFloat(String(v).replace(',','.'));const order=['XXS','XS','S','M','L','XL','XXL','XXXL','3XL','4XL'];const i=order.indexOf(String(v).toUpperCase());return i>=0?[1,i]:Number.isFinite(n)?[0,n]:[2,0];};
- // Brand and size lists follow the chosen sport/subcategory so the owner's customers never pick an empty combination.
- const options=(select,values,current,all)=>{select.replaceChildren(new Option(all,''),...values.map(([v,n])=>new Option(`${v} (${n})`,v)));select.value=values.some(([v])=>v===current)?current:'';return select.value;};
- const refreshSelects=()=>{const base=cards.filter(inCat);
-  const brands=new Map();base.forEach(c=>{const b=c.dataset.brand;if(b)brands.set(b,(brands.get(b)||0)+1);});
-  brand=options($('brandFilter'),[...brands].sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0],'ru')),brand,'Все бренды');
-  const sizes=new Map();base.filter(c=>!brand||c.dataset.brand===brand).forEach(c=>new Set(sizesOf(c)).forEach(v=>sizes.set(v,(sizes.get(v)||0)+1)));
-  size=options($('sizeFilter'),[...sizes].sort((x,y)=>{const a=sizeKey(x[0]),b=sizeKey(y[0]);return a[0]-b[0]||a[1]-b[1]||x[0].localeCompare(y[0],'ru');}),size,'Все размеры');
-  $('sizeFilter').closest('label').hidden=sizes.size<2;$('brandFilter').closest('label').hidden=brands.size<2;};
- const apply=()=>{const q=query.trim().toLowerCase().replaceAll('ё','е');const sort=$('sort').value;
-  const visible=cards.filter(c=>inCat(c)&&(!brand||c.dataset.brand===brand)&&(!size||sizesOf(c).includes(size))&&(!q||c.dataset.search.replaceAll('ё','е').includes(q)));
+ const catsOf=c=>c.dataset.cats.split(' ');
+ const inCat=c=>(!st.filter||catsOf(c).includes(st.filter))&&(!st.sub.length||catsOf(c).some(x=>st.sub.includes(x)));
+ const okBrand=c=>!st.brands.size||st.brands.has(c.dataset.brand);
+ const okSize=c=>!st.sizes.size||sizesOf(c).some(v=>st.sizes.has(v));
+ const okQuery=c=>{const q=st.query.trim().toLowerCase().replaceAll('ё','е');return !q||c.dataset.search.replaceAll('ё','е').includes(q);};
+ const sizeKey=v=>{const order=['XXS','XS','S','M','L','XL','XXL','XXXL','3XL','4XL'];const i=order.indexOf(String(v).toUpperCase());const n=parseFloat(String(v).replace(',','.'));return i>=0?[1,i]:Number.isFinite(n)?[0,n]:[2,0];};
+ const label=(el,text,n)=>{el.replaceChildren();const a=document.createElement('span');a.textContent=text;const b=document.createElement('span');b.className='fp-n';b.textContent=n;el.append(a,b);};
+ const subName=()=>{const b=document.querySelector(`.fp-sub[data-sub="${CSS.escape(st.sub.join(' '))}"]`);return b?b.firstElementChild.textContent:'';};
+ const catName=()=>{const b=document.querySelector(`.fp-cat[data-filter="${CSS.escape(st.filter)}"]`);return b?b.firstElementChild.textContent:'';};
+ function facets(){
+  const base=cards.filter(c=>inCat(c)&&okQuery(c));
+  const brands=new Map();base.filter(okSize).forEach(c=>{const b=c.dataset.brand;if(b)brands.set(b,(brands.get(b)||0)+1);});
+  st.brands.forEach(b=>{if(!brands.has(b))st.brands.delete(b);});
+  const bl=[...brands].sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0],'ru'));const shown=st.allBrands?bl:bl.filter(([b],i)=>i<8||st.brands.has(b));
+  $('brandList').replaceChildren(...shown.map(([b,n])=>{const l=document.createElement('label');l.className='fp-check';const i=document.createElement('input');i.type='checkbox';i.value=b;i.checked=st.brands.has(b);i.addEventListener('change',()=>{i.checked?st.brands.add(b):st.brands.delete(b);st.limit=24;update();});const t=document.createElement('span');t.textContent=b;const k=document.createElement('span');k.className='fp-n';k.textContent=n;l.append(i,t,k);return l;}));
+  $('brandMore').hidden=bl.length<=8;$('brandMore').textContent=st.allBrands?'Свернуть':'Показать все '+bl.length;$('brandBlock').hidden=bl.length<2&&!st.brands.size;
+  const sizes=new Map();base.filter(okBrand).forEach(c=>new Set(sizesOf(c)).forEach(v=>sizes.set(v,(sizes.get(v)||0)+1)));
+  st.sizes.forEach(v=>{if(!sizes.has(v))st.sizes.delete(v);});
+  const sl=[...sizes].sort((x,y)=>{const a=sizeKey(x[0]),b=sizeKey(y[0]);return a[0]-b[0]||a[1]-b[1]||x[0].localeCompare(y[0],'ru');});
+  $('sizeList').replaceChildren(...sl.map(([v,n])=>{const b=document.createElement('button');b.type='button';b.className='fp-size';b.textContent=v;b.title=n+' '+word(n);b.setAttribute('aria-pressed',String(st.sizes.has(v)));b.addEventListener('click',()=>{st.sizes.has(v)?st.sizes.delete(v):st.sizes.add(v);st.limit=24;update();});return b;}));
+  $('sizeBlock').hidden=sl.length<2&&!st.sizes.size;
+ }
+ function tags(){const out=[];const add=(text,off)=>{const b=document.createElement('button');b.type='button';b.className='tag';b.textContent=text;b.setAttribute('aria-label','Убрать фильтр: '+text);b.addEventListener('click',()=>{off();st.limit=24;update();});out.push(b);};
+  if(st.filter)add(catName()+(st.sub.length?' → '+subName():''),()=>{if(st.sub.length)st.sub=[];else st.filter='';});
+  st.brands.forEach(b=>add(b,()=>st.brands.delete(b)));st.sizes.forEach(v=>add('Размер '+v,()=>st.sizes.delete(v)));
+  if(out.length>1){const r=document.createElement('button');r.type='button';r.className='tag tag-reset';r.textContent='Сбросить всё';r.addEventListener('click',reset);out.push(r);}
+  $('activeFilters').replaceChildren(...out);$('activeFilters').hidden=!out.length;
+  const n=(st.filter?1:0)+st.brands.size+st.sizes.size;$('filterBadge').textContent=n;$('filterBadge').hidden=!n;}
+ function update(){
+  document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.filter===st.filter)));
+  document.querySelectorAll('.fp-subs').forEach(u=>u.hidden=u.dataset.parent!==st.filter);
+  document.querySelectorAll('[data-sub]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.sub===st.sub.join(' '))));
+  facets();
+  const sort=$('sort').value;const visible=cards.filter(c=>inCat(c)&&okBrand(c)&&okSize(c)&&okQuery(c));
   const key=c=>sort==='rank'?Number(c.dataset.rank):Number(c.dataset.price||(sort==='asc'?Infinity:-1));
   visible.sort((a,b)=>sort==='desc'?key(b)-key(a):key(a)-key(b));
-  cards.forEach(c=>c.hidden=true);visible.forEach((c,i)=>{grid.append(c);c.hidden=i>=limit;});
-  $('resultCount').textContent=`${visible.length} ${visible.length%10===1&&visible.length%100!==11?'товар':visible.length%10>=2&&visible.length%10<=4&&(visible.length%100<10||visible.length%100>=20)?'товара':'товаров'}`;
-  $('emptyResult').hidden=visible.length>0;$('showMore').hidden=visible.length<=limit;
-  $('resetFilters').hidden=!(filter||sub.length||brand||size||q);};
- const pressSub=b=>document.querySelectorAll('[data-sub]').forEach(x=>x.setAttribute('aria-pressed',String(b?x===b:x.dataset.sub==='')));
- document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;sub=[];limit=24;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  document.querySelectorAll('.chips-sub').forEach(r=>r.hidden=r.dataset.parent!==filter);pressSub(null);refreshSelects();apply();}));
- document.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{sub=b.dataset.sub?b.dataset.sub.split(' '):[];limit=24;pressSub(b);refreshSelects();apply();}));
- $('brandFilter').addEventListener('change',e=>{brand=e.target.value;limit=24;refreshSelects();apply();});
- $('sizeFilter').addEventListener('change',e=>{size=e.target.value;limit=24;apply();});
- $('resetFilters').addEventListener('click',()=>{brand='';size='';query='';$('search').value='';const all=document.querySelector('[data-filter=""]');if(all)all.click();});
- $('search').addEventListener('input',e=>{query=e.target.value;limit=24;apply();});$('sort').addEventListener('change',apply);
- $('showMore').addEventListener('click',()=>{limit+=24;apply();});
+  cards.forEach(c=>c.hidden=true);visible.forEach((c,i)=>{grid.append(c);c.hidden=i>=st.limit;});
+  $('resultCount').textContent=`${visible.length} ${word(visible.length)}`;$('filterApply').textContent=`Показать ${visible.length} ${word(visible.length)}`;
+  $('emptyResult').hidden=visible.length>0;$('showMore').hidden=visible.length<=st.limit;tags();}
+ function reset(){st.filter='';st.sub=[];st.brands.clear();st.sizes.clear();st.query='';$('search').value='';st.limit=24;update();}
+ // On a computer a change in the left column brings the top of the results into view; on a phone the sheet stays open.
+ const toTop=()=>{if(!mq.matches){const top=$('activeFilters').closest('.catalog-main').getBoundingClientRect().top;if(top<0)document.getElementById('catalog').scrollIntoView({behavior:'smooth'});}};
+ document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{st.filter=b.dataset.filter;st.sub=[];st.limit=24;update();toTop();}));
+ document.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sub.split(' ');st.sub=st.sub.join(' ')===b.dataset.sub?[]:v;st.limit=24;update();toTop();}));
+ $('brandMore').addEventListener('click',()=>{st.allBrands=!st.allBrands;facets();});
+ $('filterReset').addEventListener('click',reset);
+ $('search').addEventListener('input',e=>{st.query=e.target.value;st.limit=24;update();});$('sort').addEventListener('change',update);
+ $('showMore').addEventListener('click',()=>{st.limit+=24;update();});
+ // Phone: the panel opens as a full-screen sheet; Escape, × and "Показать N товаров" close it.
+ let opener=null;const open=()=>{opener=document.activeElement;panel.classList.add('open');document.body.classList.add('sheet-open');$('filterOpen').setAttribute('aria-expanded','true');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');$('filterClose').focus();};
+ const close=()=>{if(!panel.classList.contains('open'))return;panel.classList.remove('open');document.body.classList.remove('sheet-open');$('filterOpen').setAttribute('aria-expanded','false');panel.removeAttribute('role');panel.removeAttribute('aria-modal');(opener||$('filterOpen')).focus();if(mq.matches)$('activeFilters').closest('.catalog-main').scrollIntoView();};
+ $('filterOpen').addEventListener('click',open);$('filterClose').addEventListener('click',close);$('filterApply').addEventListener('click',close);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});mq.addEventListener('change',()=>{if(!mq.matches)close();});
  const pick=id=>{const chip=document.querySelector(`[data-filter="${CSS.escape(id)}"]`);if(chip)chip.click();};
  // Sport cards: filter the catalog in place and scroll to it; /?sport=<id> opens with the filter applied.
  document.querySelectorAll('[data-sport]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();pick(a.dataset.sport);history.replaceState(null,'','/?sport='+encodeURIComponent(a.dataset.sport)+'#catalog');document.getElementById('catalog').scrollIntoView({behavior:'smooth'});}));
- const initial=new URLSearchParams(location.search).get('sport');if(initial)pick(initial);else{refreshSelects();apply();}}
+ const initial=new URLSearchParams(location.search).get('sport');if(initial)pick(initial);else update();}
 
 // Product page: optional size/color, quantity, add to cart, buy in WhatsApp.
 const page=document.querySelector('[data-product]');
