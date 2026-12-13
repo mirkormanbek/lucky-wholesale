@@ -10,7 +10,7 @@ return [
  'whatsapp'=>'77066282203','whatsappDisplay'=>'+7 706 628 22 03','telegram'=>'kushkop',
  // Retail Yandex Metrika counter (numeric ID). Empty: Metrika is off. Goals: whatsapp_order, retail_lead_sent, promo_applied,
  // promo_<code> per promo code, link_* on /link (see docs/RETAIL.md).
- 'metrikaId'=>'',
+ 'metrikaId'=>'115048436',
  'title'=>'Lucky Sport — экипировка для единоборств',
  'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по всему миру. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.',
  'tagline'=>'Экипировка для единоборств. Доставка по всему миру.',

@@ -35,7 +35,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  assert((await get('/product/'+judo.id+'?currency=USD')).body.includes(Math.round(35200/fx.USD)+' $'),'dollars');
  for(const [name,body] of Object.entries({home,pj,po,pr,pg,map}))for(const secret of ['priceFromKzt','categoryMarkupPercent','manualPriceKzt','retail-settings','pricing-settings','priceTiers','"KZT":22000','22 000 ₸','"KZT":10000','10 000 ₸'])assert(!body.includes(secret),name+' leaks '+secret);
  assert(!home.includes('promo-strip')&&!home.includes('Казахстан и Россия')&&!home.includes('promoBox')&&!home.includes('нашивк'),'no top strip and no "Казахстан и Россия" without a promo (owner, 12.12.2026); old name-patch promo gone');
- assert(home.includes('class="chips chips-sub"')&&home.includes('id="brandFilter"')&&home.includes('id="sizeFilter"')&&/data-brand="[^"]+" data-sizes="/.test(home),'subcategory chips, brand and size filters');
+ assert(home.includes('id="filterPanel"')&&home.includes('class="fp-subs"')&&home.includes('id="brandList"')&&home.includes('id="sizeList"')&&home.includes('id="filterOpen"')&&/data-brand="[^"]+" data-sizes="/.test(home),'filter panel: categories with subcategories, brand and size, phone button');
  for(const t of ['Алматы','1 день','7–10 дней','около 2 недель','Kaspi Pay','Рассрочка Kaspi','30 дней'])assert(home.includes(t)||(await get('/delivery.php')).body.includes(t),'terms: '+t);
  assert(!(await get('/delivery.php')).body.includes('бесплатн'),'no free-delivery threshold');
  assert(map.includes('/product/'+judo.id)&&home.includes('opt.luckysport.kz'),'sitemap and wholesale link');
@@ -104,15 +104,28 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
   try{const ctx=await browser.newContext({viewport:{width:360,height:800}});await ctx.route(/^https:\/\//,r=>r.abort());const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/?utm_source=vk&utm_campaign=test');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll');
    // Filters: a sport shows its subcategory row; a subcategory, a brand and a size narrow the list; reset brings all back.
-   {const before=await page.locator('#resultCount').textContent();const sport=await page.evaluate(()=>document.querySelector('.chips-sub').dataset.parent);
-    await page.locator(`[data-filter="${sport}"]`).click();assert(await page.locator(`.chips-sub[data-parent="${sport}"]`).isVisible(),'subcategory row visible');assert.equal(await page.locator('.chips-sub:visible').count(),1,'only the chosen sport\'s row');
-    const sub=page.locator(`.chips-sub[data-parent="${sport}"] [data-sub]:not([data-sub=""])`).first();const ids=(await sub.getAttribute('data-sub')).split(' ');await sub.click();
-    const cats=await page.$$eval('#grid > .product-card',cs=>cs.filter(c=>!c.hidden).map(c=>c.dataset.cats.split(' ')));assert(cats.length>0&&cats.every(c=>c.some(x=>ids.includes(x))),'subcategory filter');
-    const brands=await page.$$eval('#brandFilter option',o=>o.map(x=>x.value).filter(Boolean));if(brands.length){await page.selectOption('#brandFilter',brands[0]);assert(await page.$$eval('#grid > .product-card',(cs,b)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.brand===b),brands[0]),'brand filter');}
-    const sizes=await page.$$eval('#sizeFilter option',o=>o.map(x=>x.value).filter(Boolean));if(sizes.length){await page.selectOption('#sizeFilter',sizes[0]);assert(await page.$$eval('#grid > .product-card',(cs,v)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.sizes.split('|').includes(v)),sizes[0]),'size filter');}
-    assert(!(await page.locator('#emptyResult').isVisible()),'filter options never lead to an empty list');
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll with filters');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters.png')});
-    await page.locator('#resetFilters').click();assert.equal(await page.locator('#resultCount').textContent(),before,'reset shows everything again');assert(await page.locator('#resetFilters').isHidden(),'reset button hides');}
+   // Phone (360px): the "Фильтры" button opens the full-screen sheet; sport → subcategory → brand → size narrow the list;
+   // "Показать N товаров" closes it; tags above the grid remove a filter; "Сбросить всё" brings everything back.
+   {const before=await page.locator('#resultCount').textContent();assert(await page.locator('#filterPanel').isHidden(),'sheet closed at start');
+    await page.locator('#filterOpen').click();await page.locator('#filterClose').waitFor({state:'visible'});
+    const sport=await page.evaluate(()=>document.querySelector('.fp-subs').dataset.parent);
+    await page.locator(`.fp-cat[data-filter="${sport}"]`).click();assert(await page.locator(`.fp-subs[data-parent="${sport}"]`).isVisible(),'subcategories open');assert.equal(await page.locator('.fp-subs:visible').count(),1,'only the chosen sport opens');
+    const sub=page.locator(`.fp-subs[data-parent="${sport}"] .fp-sub`).first();const ids=(await sub.getAttribute('data-sub')).split(' ');await sub.click();
+    const vis=()=>page.$$eval('#grid > .product-card',cs=>cs.filter(c=>!c.hidden).map(c=>({cats:c.dataset.cats.split(' '),brand:c.dataset.brand,sizes:c.dataset.sizes.split('|')})));
+    let cards=await vis();assert(cards.length>0&&cards.every(c=>c.cats.some(x=>ids.includes(x))),'subcategory filter');
+    const brands=await page.$$eval('#brandList input',o=>o.map(x=>x.value));if(brands.length>1){await page.locator('#brandList input').nth(0).check();await page.locator('#brandList input').nth(1).check();cards=await vis();assert(cards.length>0&&cards.every(c=>c.brand===brands[0]||c.brand===brands[1]),'two brands at once');}
+    if(await page.locator('#sizeList .fp-size').count()){const v=await page.locator('#sizeList .fp-size').first().textContent();await page.locator('#sizeList .fp-size').first().click();cards=await vis();assert(cards.length>0&&cards.every(c=>c.sizes.includes(v)),'size filter');}
+    const shown=await page.locator('#filterApply').textContent();assert(/^Показать \d+ товар/.test(shown),shown);await page.locator('#filterApply').click();await page.locator('#filterPanel').waitFor({state:'hidden'});
+    assert.equal(shown.replace('Показать ',''),await page.locator('#resultCount').textContent(),'sheet button shows the same count');
+    assert(await page.locator('#filterBadge').isVisible(),'badge with the number of filters');assert(await page.locator('#activeFilters .tag').count()>=2,'active filter tags');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scroll with filters');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters-phone.png')});
+    await page.locator('#filterOpen').click();await page.locator('#filterClose').waitFor({state:'visible'});await page.waitForTimeout(400);if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters-sheet.png')});await page.keyboard.press('Escape');await page.locator('#filterPanel').waitFor({state:'hidden'});
+    await page.locator('#activeFilters .tag-reset').click();assert.equal(await page.locator('#resultCount').textContent(),before,'reset shows everything again');assert(await page.locator('#activeFilters').isHidden(),'no tags after reset');}
+   // Computer (1280px): the panel is a left column, no button; a quick check that a category click filters in place.
+   {const desk=await ctx.newPage();await desk.setViewportSize({width:1280,height:900});await desk.goto(origin+'/');assert(await desk.locator('#filterPanel').isVisible()&&await desk.locator('#filterOpen').isHidden(),'left column on a computer');
+    const sport=await desk.evaluate(()=>document.querySelector('.fp-subs').dataset.parent);await desk.locator(`.fp-cat[data-filter="${sport}"]`).click();
+    assert(await desk.$$eval('#grid > .product-card',(cs,s)=>cs.filter(c=>!c.hidden).every(c=>c.dataset.cats.split(' ').includes(s)),sport),'desktop category filter');
+    if(process.env.SHOT_DIR)await desk.screenshot({path:path.join(process.env.SHOT_DIR,'retail-filters-desktop.png')});await desk.close();}
    await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});
    await page.locator('.cart-line select').first().selectOption('160');await page.locator('.cart-line .qty button').nth(1).click();
    const wa=decodeURIComponent((await page.locator('#whatsappOrder').getAttribute('href')).split('text=')[1]).replace(/[\u00a0\u202f]/g,' ');
