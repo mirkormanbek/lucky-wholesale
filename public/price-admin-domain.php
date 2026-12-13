@@ -8,6 +8,7 @@ declare(strict_types=1);
 // price-admins.json; without that file nobody gets in. Must stay PHP 7.4 compatible (hosting).
 require_once __DIR__.'/retail-pricing.php';
 require_once __DIR__.'/visibility.php';
+require_once __DIR__.'/wholesale-terms.php';
 
 const PRICE_ADMINS_FILE='price-admins.json';
 const PRICE_HISTORY_DIR='price-history';
@@ -317,7 +318,7 @@ function price_state(): array {
  $categories=[];foreach($cat['categories'] as $c)if(isset($c['id']))$categories[]=['id'=>(string)$c['id'],'name'=>(string)($c['name']??$c['id']),'parentId'=>isset($c['parentId'])?(string)$c['parentId']:null,'sort'=>(int)($c['sort']??0)];
  $files=[];$versions=[];foreach(PRICE_FILES as $w=>$n){$versions[$w]=$cur[$w]['version'];$files[$w]=$cur[$w]['raw']===null&&!$cur[$w]['error']?'missing':($cur[$w]['error']?'broken':'ok');}
  return ['form'=>$form,'versions'=>$versions,'errors'=>array_values(array_filter([$cur['opt']['error'],$cur['retail']['error'],$cur['vis']['error']])),'files'=>$files,
-  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'promoDefaults'=>PRICE_PROMO_DEFAULTS,'coachDefaultPercent'=>PRICE_COACH_DEFAULT_PERCENT,
+  'categories'=>$categories,'products'=>$products,'pending'=>$pending,'duplicates'=>price_duplicates($vis),'unknownProducts'=>array_values(array_unique($missing)),'minimumQuantity'=>price_minimum(),'orderDiscounts'=>wholesale_discounts(),'promoDefaults'=>PRICE_PROMO_DEFAULTS,'coachDefaultPercent'=>PRICE_COACH_DEFAULT_PERCENT,
   // For the live estimates on this owner-only page: NBK rates and the Russia surcharge (never sent to the public sites).
   'rates'=>['RUB'=>is_numeric($cat['rates']['RUB']??null)?(float)$cat['rates']['RUB']:null,'USD'=>is_numeric($cat['rates']['USD']??null)?(float)$cat['rates']['USD']:null],
   'surcharge'=>(function()use($cur){try{$o=price_parsed('opt',$cur['opt']['data']);return $o['state']==='ok'?(float)$o['surcharge']:0.0;}catch(Throwable $e){return 0.0;}})()];

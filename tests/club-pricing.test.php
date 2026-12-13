@@ -56,4 +56,12 @@ try{
 $lead=['name'=>'','phone'=>'+77000000001','city'=>'','country'=>'RU','role'=>'dealer','interest'=>'Кимоно','quantity'=>'60','comment'=>'','page'=>'https://opt.luckysport.kz/','utm'=>[]];
 $text=lead_message($lead);pricing_expect(strpos($text,"ДИЛЕР — запрос дилерской цены\nНовая оптовая заявка Lucky")===0&&strpos($text,'Клиент: Дилер (магазин / от 50 шт.)')!==false,'dealer message');
 pricing_expect(strpos(lead_message(['role'=>'club']+$lead),'ДИЛЕР')===false,'regular message unchanged');
-echo "PASS club prices: markup by category with inheritance and default, 100 ₸ / 10 ₽ / 1 $ rounding, volume tiers, Russia surcharge, missing/broken file, private file guards, dealer mark\n";
+// Discount from the order sum (/wholesale): % off retail, rounded to 100 ₸, never below the base price.
+require_once __DIR__.'/../public/wholesale-terms.php';
+$ds=wholesale_discounts(['orderDiscounts'=>[['fromRub'=>50000,'percent'=>25],['fromRub'=>30000,'percent'=>20],['fromRub'=>0,'percent'=>5],['fromRub'=>100000,'percent'=>95]]]);
+pricing_expect($ds===[['fromRub'=>30000,'percent'=>20.0],['fromRub'=>50000,'percent'=>25.0]],'discount steps sorted, bad ones skipped');
+pricing_expect(wholesale_step_price(16000,10000.0,20)===12800,'20% off retail');
+pricing_expect(wholesale_step_price(16000,12050.0,30)===12100,'floored at the base, rounded up to 100 ₸');
+pricing_expect(wholesale_step_price(null,10000.0,20)===null&&wholesale_step_price(16000,null,30)===11200,'no retail price; no base');
+pricing_expect(wholesale_kzt_threshold(30000,5.66)===170000&&wholesale_kzt_threshold(30000,null)===null,'ruble threshold in tenge');
+echo "PASS club prices: markup by category with inheritance and default, 100 ₸ / 10 ₽ / 1 $ rounding, volume tiers, Russia surcharge, missing/broken file, private file guards, dealer mark, order-sum steps with base floor\n";
