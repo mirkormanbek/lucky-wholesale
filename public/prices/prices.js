@@ -52,6 +52,10 @@ function optNow(p){
 function retailNow(p,club){const own=calc('retail',p).v;if(own===null)return {kzt:null,own:null,floored:false};return club!==null&&own<club?{kzt:club,own,floored:true}:{kzt:own,own,floored:false};}
 const rubOpt=k=>k===null||!S.rates||!S.rates.RUB?null:Math.round(k*(1+(S.surcharge||0)/100)/S.rates.RUB/10)*10;
 const rubRetail=k=>k===null||!S.rates||!S.rates.RUB?null:Math.round(k/S.rates.RUB/10)*10;
+// Discount from the order sum (site-config.php, page /wholesale): % off the retail price, never below the base price.
+const stepPrice=(retail,base,pct)=>{if(retail===null||retail===undefined)return null;let k=Math.round(retail*(1-pct/100)/100)*100;if(base!==null&&base!==undefined&&base>0)k=Math.max(k,Math.ceil(base/100)*100);return k;};
+const stepsOf=(retail,base)=>(S.orderDiscounts||[]).map(s=>({pct:s.percent,from:s.fromRub,kzt:stepPrice(retail,base,s.percent),floor:base>0&&retail!==null&&Math.round(retail*(1-s.percent/100)/100)*100<Math.ceil(base/100)*100}));
+const stepsText=(retail,base)=>stepsOf(retail,base).map(x=>'от '+Math.round(x.from/1000)+' тыс ₽ −'+x.pct+'%: '+money(x.kzt)+(x.floor?' (= база)':'')).join(' · ');
 const rub=v=>v===null?'':Math.round(v).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₽';
 const num0=v=>Math.round(v).toLocaleString('ru-RU').replace(/ | /g,' ');
 // "было → станет" in one line; the changed part is marked for colour.
@@ -144,7 +148,8 @@ function productEditor(p,side,refresh){
    else line.append('≈ ',wasNow('',{k:p.opt,t:p.tiers},{k:o.kzt,t:Object.fromEntries(o.tiers.map(x=>[String(x.min),x.kzt]))},x=>tiersText(x.k,Object.entries(x.t).map(([m,k])=>({min:m,kzt:k})))),' · ≈ ',rub(rubOpt(o.kzt)));
   }else{
    if(r.kzt===null)line.append('цены не будет («цена по запросу»)');
-   else{line.append('≈ ',wasNow('',p.retail,r.kzt),' · ≈ ',rub(rubRetail(r.kzt)));if(low)line.append(h('br'),'своя '+money(r.own)+' — ниже клубной, на сайте будет клубная '+money(o.kzt));}
+   else{line.append('≈ ',wasNow('',p.retail,r.kzt),' · ≈ ',rub(rubRetail(r.kzt)));if(low)line.append(h('br'),'своя '+money(r.own)+' — ниже клубной, на сайте будет клубная '+money(o.kzt));
+    if((S.orderDiscounts||[]).length)line.append(h('br'),h('span',{class:'steps'},'Опт по сумме заказа: '+stepsText(r.kzt,p.base)));}
   }
   box.classList.toggle('changed',JSON.stringify(orig[side].products[p.id]||null)!==JSON.stringify(draft[side].products[p.id]||null));
  };
@@ -184,16 +189,19 @@ function renderPending(){
 }
 function match(p){const q=query.trim().toLowerCase();
  return (!catFilter||inCat(p,catFilter))&&(source==='all'||p.source===source)&&(!q||p.title.toLowerCase().includes(q)||p.article.toLowerCase().includes(q)||p.id.toLowerCase().includes(q))
-  &&(filter==='all'||(filter==='own'&&(draft.opt.products[p.id]||draft.retail.products[p.id]))||(filter==='fix'&&p.floored)||(filter==='nobase'&&p.base===null)||(filter==='new'&&isNew(p))
+  &&(filter==='all'||(filter==='own'&&(draft.opt.products[p.id]||draft.retail.products[p.id]))||(filter==='fix'&&p.floored)||(filter==='atBase'&&stepsOf(p.retail,p.base).some(x=>x.floor))||(filter==='nobase'&&p.base===null)||(filter==='new'&&isNew(p))
   ||(filter==='hidden'&&(!shown(p.id,'opt')||!shown(p.id,'retail')))||(filter==='hiddenOpt'&&!shown(p.id,'opt'))||(filter==='hiddenRetail'&&!shown(p.id,'retail')));}
 function renderProducts(){
  const box=h('section',{class:'panel'});const fix=S.products.filter(p=>p.floored);
  const pend=renderPending();if(pend)box.append(pend);
  if(fix.length){const f=h('div',{class:'fix'},h('b',{},'Нужно поправить вручную: '+fix.length),h('p',{class:'muted',text:'Розница у этих товаров ниже клубной цены «от '+S.minimumQuantity+' шт.». Сейчас на сайте показана клубная. Задайте розничную наценку или точную цену.'}));
   const b=h('button',{class:'ghost',type:'button',text:'Показать эти товары'});b.addEventListener('click',()=>{filter='fix';query='';catFilter='';source='all';render();});f.append(b);box.append(f);}
+ const atBase=(S.orderDiscounts||[]).length?S.products.filter(p=>stepsOf(p.retail,p.base).some(x=>x.floor)):[];
+ if(atBase.length){const f=h('div',{class:'fix'},h('b',{},'Скидка от суммы упирается в базу: '+atBase.length),h('p',{class:'muted',text:'У этих товаров скидка от розничной цены (страница «Оптовикам») опустила бы цену ниже базовой. Ниже базы цена не опускается — у товара в строке «Опт по сумме заказа» стоит «= база». Поднимите розничную наценку, если нужна полная скидка.'}));
+  const b=h('button',{class:'ghost',type:'button',text:'Показать эти товары'});b.addEventListener('click',()=>{filter='atBase';query='';catFilter='';source='all';render();});f.append(b);box.append(f);}
  if(S.unknownProducts.length)box.append(h('p',{class:'muted',text:'Настройки для товаров, которых сейчас нет в каталоге (сохраняются): '+S.unknownProducts.join(', ')}));
  const search=h('input',{type:'search',placeholder:'Название, артикул или код',value:query,class:'search'});
- const sel=h('select',{'aria-label':'Фильтр'},h('option',{value:'all',text:'Все товары'}),h('option',{value:'new',text:'Новые (с пометкой)'}),h('option',{value:'hidden',text:'Скрытые где-либо'}),h('option',{value:'hiddenOpt',text:'Скрытые на опте'}),h('option',{value:'hiddenRetail',text:'Скрытые в рознице'}),h('option',{value:'own',text:'Со своей наценкой или ценой'}),h('option',{value:'fix',text:'Ниже клубной'}),h('option',{value:'nobase',text:'Без базовой цены'}));sel.value=filter;
+ const sel=h('select',{'aria-label':'Фильтр'},h('option',{value:'all',text:'Все товары'}),h('option',{value:'new',text:'Новые (с пометкой)'}),h('option',{value:'hidden',text:'Скрытые где-либо'}),h('option',{value:'hiddenOpt',text:'Скрытые на опте'}),h('option',{value:'hiddenRetail',text:'Скрытые в рознице'}),h('option',{value:'own',text:'Со своей наценкой или ценой'}),h('option',{value:'fix',text:'Ниже клубной'}),h('option',{value:'atBase',text:'Скидка по сумме = база'}),h('option',{value:'nobase',text:'Без базовой цены'}));sel.value=filter;
  const ssel=h('select',{'aria-label':'Источник'},h('option',{value:'all',text:'WB и склад'}),h('option',{value:'wb',text:'Только WB'}),h('option',{value:'warehouse',text:'Только склад'}));ssel.value=source;
  // Category filter: every product of a category and its subcategories (as the customer sees it).
  const csel=h('select',{'aria-label':'Категория'},h('option',{value:'',text:'Все категории'}));

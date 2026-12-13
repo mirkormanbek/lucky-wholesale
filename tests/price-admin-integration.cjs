@@ -43,6 +43,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  // Current prices read as they are: judo 22 000 → opt +45 % = 31 900, tiers 6/12 %, retail +60 % = 35 200; gloves 10 000 → 13 000 / 15 000.
  let s=await state();
  assert.deepEqual([row(s,judo.id).opt,row(s,judo.id).tiers,row(s,judo.id).retail],[31900,{'10':30000,'30':28100},35200],'judo prices');
+ assert.deepEqual(s.orderDiscounts.map(d=>d.percent),[20,25,30],'order-sum steps for the owner page');
  assert.deepEqual([row(s,'warehouse-price-gloves').opt,row(s,'warehouse-price-gloves').retail],[13000,15000],'gloves');
  assert(row(s,other.id).floored&&row(s,other.id).retail===31900&&row(s,other.id).retailOwn===1000,'manual retail below club is listed for a manual fix');
  assert.equal(s.form.opt.default,30);assert.equal(s.form.opt.categories.judo,45);assert.deepEqual(s.form.opt.tiers,{'10':6,'30':12});assert.equal(s.form.retail.categories.judo,60);
@@ -190,6 +191,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
    await rj.press('Control+A');await rj.pressSequentially(savedRetail);assert(!(await prevText()).includes('→'),'back to the saved value');
    // Products tab: the hint follows each key too, with tiers, rubles and the "below the club price" warning.
    await pg.click('[data-tab=products]');await pg.locator('input.search').fill(judo.article);await pg.waitForSelector('.card .edit');
+   {const t=(await pg.locator('.card .edit').nth(1).locator('small').innerText()).replace(/\s+/g,' ');assert(t.includes('Опт по сумме заказа')&&t.includes('−20%: 28 200 ₸')&&t.includes('−30%: 24 600 ₸')&&!t.includes('= база'),'order-sum step prices: '+t);}
    const ed=pg.locator('.card .edit').nth(1);await ed.locator('select').selectOption('price');const pin=ed.locator('input');await pin.pressSequentially('20000');
    const warn=(await ed.locator('small').innerText()).replace(/\s+/g,' ');assert(warn.includes('ниже клубной')&&warn.includes('31 900'),'instant below-club warning: '+warn);
    await ed.locator('select').selectOption('cat');await pg.click('[data-tab=cats]');await pg.waitForSelector('.cat input');
