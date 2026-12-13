@@ -8,8 +8,9 @@ if(($_SERVER['HTTP_X_REQUESTED_WITH']??'')!=='LuckyTraffic'||($_SERVER['HTTP_SEC
 if(strpos($_SERVER['CONTENT_TYPE']??'','application/json')!==0){http_response_code(415);exit;}
 if((int)($_SERVER['CONTENT_LENGTH']??0)>2048){http_response_code(413);exit;}
 $raw=file_get_contents('php://input',false,null,0,2049);if(strlen($raw)>2048){http_response_code(413);exit;}
-require __DIR__.'/traffic-domain.php';
-try{$input=json_decode($raw,true,32,JSON_THROW_ON_ERROR);if(!is_array($input))throw new InvalidArgumentException('Invalid event');$e=traffic_input($input);traffic_store(function(array &$s)use($e){traffic_record($s,$e,traffic_day());});http_response_code(204);}
+// Retail (luckysport.kz) uses the same endpoint code with its own file: retail/traffic.php sets LUCKY_TRAFFIC_SITE.
+require_once __DIR__.'/traffic-domain.php';$site=defined('LUCKY_TRAFFIC_SITE')?LUCKY_TRAFFIC_SITE:'opt';
+try{$input=json_decode($raw,true,32,JSON_THROW_ON_ERROR);if(!is_array($input))throw new InvalidArgumentException('Invalid event');$e=traffic_input($input);traffic_store(function(array &$s)use($e){traffic_record($s,$e,traffic_day());},$site);http_response_code(204);}
 catch(InvalidArgumentException|JsonException $e){http_response_code(400);}
 catch(OverflowException $e){http_response_code(429);}
 catch(Throwable $e){error_log('Lucky traffic storage unavailable');http_response_code(503);}

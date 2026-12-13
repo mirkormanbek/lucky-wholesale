@@ -18,6 +18,8 @@ try{const q=new URLSearchParams(location.search);for(const k of ['utm_source','u
 // Yandex Metrika (retail counter), Do Not Track respected; goals only by name, no personal data.
 const dnt=navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true;
 if(/^[1-9][0-9]{0,11}$/.test(String(boot.metrikaId||''))&&!dnt){window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments);};window.ym.l=Date.now();const s=document.createElement('script');s.async=true;s.src='https://mc.yandex.ru/metrika/tag.js';document.head.append(s);window.ym(Number(boot.metrikaId),'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:true});document.querySelectorAll('input,textarea').forEach(e=>e.classList.add('ym-disable-keys'));}
+// Own visitor statistics (page view on load, then the events below); failures are ignored.
+const stat=(event,id='')=>import('/traffic.js?v=1').then(m=>m.track(event,id)).catch(()=>{});import('/traffic.js?v=1').catch(()=>{});
 const goal=name=>{if(window.ym&&boot.metrikaId&&!dnt)window.ym(Number(boot.metrikaId),'reachGoal',name);};
 // Links and buttons with data-goal (coach program, size guide) are Metrika goals.
 document.addEventListener('click',e=>{const g=e.target.closest?.('[data-goal]')?.dataset.goal;if(g&&/^[a-z0-9_]{1,40}$/.test(g))goal(g);});
@@ -89,7 +91,7 @@ $('promoForm')?.addEventListener('submit',async e=>{e.preventDefault();const inp
   if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось проверить промокод. Попробуйте ещё раз.');
   const kind=data.kind==='coach'?'coach':'promo';promo={kind,code:data.code,percent:data.percent,option:kind==='coach'?'coach':'discount'};store.set('lucky-retail-promo',promo);input.value='';promoStatus('');goal(kind==='coach'?'coach_code_applied':'promo_applied');renderCart();
  }catch(err){promoStatus(err.message,'error');}finally{button.disabled=false;}});
-function openCart(){renderCart();const d=$('cartDialog');if(!d.open)d.showModal();$('toast').hidden=true;}
+function openCart(){stat('request_open');renderCart();const d=$('cartDialog');if(!d.open)d.showModal();$('toast').hidden=true;}
 
 let toastTimer=0;function toast(text){$('toastText').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000);}
 
@@ -148,7 +150,7 @@ if(grid){const cards=[...grid.children];const st={filter:'',sub:[],brands:new Se
  function reset(){st.filter='';st.sub=[];st.brands.clear();st.sizes.clear();st.query='';$('search').value='';st.limit=24;update();}
  // On a computer a change in the left column brings the top of the results into view; on a phone the sheet stays open.
  const toTop=()=>{if(!mq.matches){const top=$('activeFilters').closest('.catalog-main').getBoundingClientRect().top;if(top<0)document.getElementById('catalog').scrollIntoView({behavior:'smooth'});}};
- document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{st.filter=b.dataset.filter;st.sub=[];st.limit=24;update();toTop();}));
+ document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{st.filter=b.dataset.filter;if(st.filter)stat('category_view',st.filter);st.sub=[];st.limit=24;update();toTop();}));
  document.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sub.split(' ');st.sub=st.sub.join(' ')===b.dataset.sub?[]:v;st.limit=24;update();toTop();}));
  $('brandMore').addEventListener('click',()=>{st.allBrands=!st.allBrands;facets();});
  $('filterReset').addEventListener('click',reset);
@@ -170,7 +172,7 @@ const chosen={size:'',color:''};
 document.querySelectorAll('[data-option]').forEach(group=>group.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const key=group.dataset.option,v=b.dataset[key];chosen[key]=chosen[key]===v?'':v;group.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset[key]===chosen[key])));}));
 document.querySelectorAll('[data-qty]').forEach(b=>b.addEventListener('click',()=>{const q=$('qty');q.value=Math.max(1,Math.min(999,(Number(q.value)||1)+Number(b.dataset.qty)));}));
 const pageQty=()=>Math.max(1,Math.min(999,Math.round(Number($('qty')?.value)||1)));
-document.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const id=b.dataset.add;if(!products[id]?.p)return;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const id=b.dataset.add;if(!products[id]?.p)return;stat('cart_add',id);
  if(b.hasAttribute('data-with-options'))add(id,pageQty(),chosen.size,chosen.color);else add(id);b.textContent='В корзине ✓';setTimeout(()=>b.textContent='В корзину',1800);});
 $('buyWhatsapp')?.addEventListener('click',e=>{const id=e.currentTarget.dataset.buy,lines=[{id,qty:pageQty(),size:chosen.size,color:chosen.color}];e.currentTarget.href=waLink(orderText(lines));goal('whatsapp_order');promoGoal(lines);});
 
@@ -192,7 +194,7 @@ form.addEventListener('submit',async e=>{e.preventDefault();if(sending)return;co
  const body={name:form.elements.name.value,contact:form.elements.contact.value,consent:true,website:form.elements.website.value,currency,items:cart.map(l=>({id:l.id,qty:l.qty,size:l.size,color:l.color})),promo:(p=>p?{code:p.code,option:p.option}:null)(promoFor(cart)),page:location.origin+location.pathname,utm,requestId};
  try{const r=await fetch('/retail-leads.php',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'LuckyRetail'},body:JSON.stringify(body)});const data=await r.json().catch(()=>null);
   if(!r.ok||data?.ok!==true)throw Error(data?.error||'Не удалось отправить. Напишите нам в WhatsApp или Telegram.');
-  status.className='lead-status success';status.textContent='Заказ отправлен! Менеджер свяжется с вами в рабочее время.';goal('retail_lead_sent');promoGoal(cart);cart=[];save();form.reset();requestId=crypto.randomUUID();
+  stat('request_copy');status.className='lead-status success';status.textContent='Заказ отправлен! Менеджер свяжется с вами в рабочее время.';goal('retail_lead_sent');promoGoal(cart);cart=[];save();form.reset();requestId=crypto.randomUUID();
  }catch(err){status.className='lead-status error';status.textContent=err.message;}finally{sending=false;button.disabled=false;}});
 
 save();if(currency!=='KZT')setCurrency(currency);

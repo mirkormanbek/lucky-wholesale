@@ -27,4 +27,5 @@ foreach([['event'=>'search','session'=>str_repeat('a',20)],['event'=>'product_vi
 $input=['event'=>'page_view','session'=>str_repeat('a',20),'source'=>'https://example.org/private?phone=123456789','medium'=>'name@example.org','campaign'=>'1234567890','device'=>'<script>'];
 $clean=traffic_input($input);verify($clean['source']==='other'&&$clean['medium']===''&&$clean['campaign']==='','Reject URLs, emails and long numeric tags');
 $safe=json_encode($s);verify(strpos($safe,'12345678-1234')===false,'No raw identifier');
-echo "PASS traffic: aggregation, session/action dedup, attribution, midnight, retention, validation and privacy filtering\n";
+verify(traffic_site('retail')==='retail'&&traffic_site('opt')==='opt'&&traffic_site('../x')==='opt','Only two sites, nothing else reaches a file name');
+echo "PASS traffic: two sites (opt/retail), aggregation, session/action dedup, attribution, midnight, retention, validation and privacy filtering\n";

@@ -35,11 +35,13 @@ function traffic_report(array $state,int $range,string $today): array {
  foreach(['products','categories','types','events','sources','devices','campaigns'] as $map)arsort(${$map});
  return ['startedAt'=>$state['startedAt']??null,'today'=>$today,'range'=>$range,'visits'=>count($sessions),'events'=>$events,'stages'=>$stages,'sources'=>$sources,'devices'=>$devices,'campaigns'=>$campaigns,'products'=>array_slice($products,0,20,true),'categories'=>array_slice($categories,0,20,true),'types'=>$types,'days'=>$days];
 }
-function traffic_store(callable $callback) {
- require_once __DIR__.'/warehouse/storage.php';
- $dir=warehouse_private();$lock=fopen($dir.'/traffic.lock','c+');if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Storage unavailable');
+// Two sites, two private files (owner, 13.12.2026): opt → traffic-state.json, retail luckysport.kz → traffic-retail-state.json.
+function traffic_site(string $site): string { return $site==='retail'?'retail':'opt'; }
+function traffic_store(callable $callback,string $site='opt') {
+ require_once __DIR__.'/warehouse/storage.php';$suffix=traffic_site($site)==='retail'?'-retail':'';
+ $dir=warehouse_private();$lock=fopen($dir.'/traffic'.$suffix.'.lock','c+');if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Storage unavailable');
  try{
-  $file=$dir.'/traffic-state.json';$state=is_file($file)?json_decode((string)file_get_contents($file),true,512,JSON_THROW_ON_ERROR):['days'=>[]];if(!is_array($state))throw new RuntimeException('Invalid storage');
+  $file=$dir.'/traffic'.$suffix.'-state.json';$state=is_file($file)?json_decode((string)file_get_contents($file),true,512,JSON_THROW_ON_ERROR):['days'=>[]];if(!is_array($state))throw new RuntimeException('Invalid storage');
   $before=$state;$cutoff=(new DateTimeImmutable(traffic_day()))->modify('-89 days')->format('Y-m-d');foreach(array_keys($state['days']??[]) as $day)if($day<$cutoff)unset($state['days'][$day]);$result=$callback($state);
   if($state!==$before){$json=json_encode($state,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);$tmp=tempnam($dir,'traffic-');if(!$tmp)throw new RuntimeException('Storage unavailable');try{if(file_put_contents($tmp,$json)!==strlen($json)||!rename($tmp,$file))throw new RuntimeException('Storage unavailable');@chmod($file,0600);}finally{if(is_file($tmp))@unlink($tmp);}}
   return $result;
