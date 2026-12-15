@@ -31,7 +31,7 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=9">'.retail_search_verification();
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=10">'.retail_search_verification();
 }
 
 // Google Search Console / Yandex Webmaster ownership meta tags (retail-config.php, only safe code characters).
@@ -39,6 +39,25 @@ function retail_search_verification(): string {
  $o='';foreach(['google'=>'google-site-verification','yandex'=>'yandex-verification'] as $k=>$name){$v=(string)(rc()['searchVerification'][$k]??'');if(preg_match('/^[A-Za-z0-9_-]{6,100}$/D',$v))$o.='<meta name="'.$name.'" content="'.$v.'">';}
  return $o;
 }
+
+// Structured data for search engines (SEO, 15.12.2026): the shop and site on the home page, breadcrumbs on catalog
+// and product pages. $crumbs: [[name, path], ...].
+function retail_org_schema(): array {
+ $c=rc();return ['@context'=>'https://schema.org','@graph'=>[
+  ['@type'=>'Organization','@id'=>$c['origin'].'/#org','name'=>'Lucky Sport','url'=>$c['origin'].'/','logo'=>$c['origin'].'/lucky-logo.svg',
+   'sameAs'=>['https://www.instagram.com/luckysportkz','https://www.tiktok.com/@zoneoflucky','https://t.me/zoneoflucky','https://www.wildberries.ru/seller/1270260','https://kaspi.kz/shop/m/30057071/products/'],
+   'contactPoint'=>['@type'=>'ContactPoint','telephone'=>'+'.$c['whatsapp'],'contactType'=>'customer service','availableLanguage'=>['ru'],'areaServed'=>['KZ','RU']]],
+  ['@type'=>'WebSite','@id'=>$c['origin'].'/#site','url'=>$c['origin'].'/','name'=>'Lucky Sport','inLanguage'=>'ru','publisher'=>['@id'=>$c['origin'].'/#org']],
+ ]];
+}
+function retail_breadcrumbs(array $crumbs): array {
+ $o=rc()['origin'];$items=[];foreach(array_values($crumbs) as $i=>[$name,$path])$items[]=['@type'=>'ListItem','position'=>$i+1,'name'=>$name,'item'=>$o.$path];
+ return ['@context'=>'https://schema.org','@type'=>'BreadcrumbList','itemListElement'=>$items];
+}
+// The catalog tree (sports and subcategories) of the visible retail products, for breadcrumbs.
+function retail_tree(): array {static $t=null;if($t===null){require_once retail_opt_root().'/catalog-tree.php';$t=catalog_tree(retail_data()['products'],retail_data()['categories'],fn($p)=>'');}return $t;}
+// Product name for titles: the WB title plus the brand when the title does not name it (search "кимоно adidas").
+function retail_product_name(array $p): string {$t=trim((string)$p['title']);$b=trim((string)($p['brand']??''));return $b!==''&&mb_stripos($t,$b)===false?$t.' '.$b:$t;}
 
 function retail_header(string $currency): string {
  $c=rc();$pr=retail_promo();
@@ -89,7 +108,7 @@ function retail_help(): string {
   .'<section id="helpPanel" class="help-panel" aria-labelledby="helpTitle" hidden><div class="help-head"><h2 id="helpTitle">Чем помочь?</h2><button type="button" class="icon-button" id="helpClose" aria-label="Закрыть">×</button></div>'.$list
   .'<a class="button button-whatsapp" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! У меня вопрос: ').'" target="_blank" rel="noopener" data-goal="help_whatsapp">Спросить в WhatsApp</a><p class="help-alt">или в Telegram: <a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">@'.re($c['telegram']).'</a></p></section>';
 }
-function retail_page_end(string $currency): string {return retail_cart_dialog().retail_help().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=10"></script>';}
+function retail_page_end(string $currency): string {return retail_cart_dialog().retail_help().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=11"></script>';}
 // Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.
 function retail_sizes(): array {static $s=null;return $s??($s=require __DIR__.'/sizes-data.php');}
 function retail_size_kind(array $categoryIds): ?string {foreach(retail_sizes() as $k=>$chart)if(in_array($chart['category'],$categoryIds,true))return $k;return null;}

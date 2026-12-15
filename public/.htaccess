@@ -4,9 +4,10 @@ RewriteRule ^product/([A-Za-z0-9_-]+)/?$ product.php?slug=$1 [END,QSA]
 RewriteRule ^sitemap\.xml$ sitemap.php [END]
 RewriteRule ^club-uniform/?$ club-uniform.php [END,QSA]
 RewriteRule ^catalog/?$ catalog.php [END,QSA]
+RewriteRule ^catalog/([a-z0-9-]+)/?$ catalog.php?cat=$1 [END,QSA]
 RewriteRule ^wholesale/?$ wholesale.php [END,QSA]
 # Full card list (incl. products hidden by the owner) is read by PHP only; the site gets filtered data from PHP.
 RewriteRule ^data/catalog\.json$ - [F,L]
-<FilesMatch "^(\.env.*|site-config\.php|lead-domain\.php|storefront-data\.php|storefront-views\.php|price-admin-domain\.php|visibility\.php|wholesale-terms\.php)$">
+<FilesMatch "^(\.env.*|site-config\.php|lead-domain\.php|storefront-data\.php|storefront-views\.php|price-admin-domain\.php|visibility\.php|wholesale-terms\.php|catalog-seo\.php|catalog-tree\.php)$">
   Require all denied
 </FilesMatch>
