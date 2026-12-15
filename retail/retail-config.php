@@ -12,7 +12,7 @@ return [
  // promo_<code> per promo code, link_* on /link (see docs/RETAIL.md).
  'metrikaId'=>'115048436',
  // Search engine ownership codes (Google Search Console, Yandex Webmaster; public meta tags). Empty: no tag.
- 'searchVerification'=>['google'=>'','yandex'=>''],
+ 'searchVerification'=>['google'=>'8c7WL9USsA_l06XsOJ3-XoEyRExwWuNTCt1KreUpME8','yandex'=>'ba5909abe9ff121e'],
  'title'=>'Lucky Sport — экипировка для единоборств',
  'description'=>'Кимоно для дзюдо, BJJ и карате, перчатки, шлемы и защита. Доставка по Казахстану, России и в другие страны. Kaspi Pay и рассрочка Kaspi. Обмен и возврат 30 дней.',
  'tagline'=>'Экипировка для единоборств.',
