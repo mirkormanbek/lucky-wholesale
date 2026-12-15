@@ -31,7 +31,7 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=10">'.retail_search_verification();
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=11">'.retail_search_verification();
 }
 
 // Google Search Console / Yandex Webmaster ownership meta tags (retail-config.php, only safe code characters).
@@ -79,7 +79,7 @@ function retail_wholesale_banner(): string {
 }
 
 function retail_footer(): string {
- $c=rc();return '<footer class="site-footer"><div class="footer-brand"><img src="/lucky-logo.svg" alt="Lucky" width="70" height="53"><p>'.re($c['tagline']).'</p></div><div class="footer-links"><a href="https://wa.me/'.re($c['whatsapp']).'" target="_blank" rel="noopener">WhatsApp '.re($c['whatsappDisplay']).'</a><a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">Telegram @'.re($c['telegram']).'</a><a href="/sizes">Таблица размеров кимоно</a><a href="/coaches">Программа для тренеров</a><a href="'.re($c['optUrl']).'">Оптом — opt.luckysport.kz</a><a href="/privacy.php">Обработка персональных данных</a></div></footer>';
+ $c=rc();return '<footer class="site-footer"><div class="footer-brand"><img src="/lucky-logo.svg" alt="Lucky" width="70" height="53"><p>'.re($c['tagline']).'</p></div><div class="footer-links"><a href="https://wa.me/'.re($c['whatsapp']).'" target="_blank" rel="noopener">WhatsApp '.re($c['whatsappDisplay']).'</a><a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">Telegram @'.re($c['telegram']).'</a><a href="/sizes">Таблица размеров кимоно</a><a href="/faq">Частые вопросы</a><a href="/coaches">Программа для тренеров</a><a href="'.re($c['optUrl']).'">Оптом — opt.luckysport.kz</a><a href="/privacy.php">Обработка персональных данных</a></div></footer>';
 }
 
 function retail_cart_dialog(): string {
@@ -106,7 +106,7 @@ function retail_help(): string {
  $list='';foreach($items as $i)$list.='<details class="help-item"><summary>'.re($i[0]).'</summary><div>'.$i[1].'</div></details>';
  return '<button type="button" id="helpButton" class="help-fab" aria-expanded="false" aria-controls="helpPanel"><span aria-hidden="true">?</span>Помощь</button>'
   .'<section id="helpPanel" class="help-panel" aria-labelledby="helpTitle" hidden><div class="help-head"><h2 id="helpTitle">Чем помочь?</h2><button type="button" class="icon-button" id="helpClose" aria-label="Закрыть">×</button></div>'.$list
-  .'<a class="button button-whatsapp" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! У меня вопрос: ').'" target="_blank" rel="noopener" data-goal="help_whatsapp">Спросить в WhatsApp</a><p class="help-alt">или в Telegram: <a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">@'.re($c['telegram']).'</a></p></section>';
+  .'<p class="help-more"><a href="/faq" data-goal="help_faq">Все частые вопросы →</a></p><a class="button button-whatsapp" href="https://wa.me/'.re($c['whatsapp']).'?text='.rawurlencode('Здравствуйте! У меня вопрос: ').'" target="_blank" rel="noopener" data-goal="help_whatsapp">Спросить в WhatsApp</a><p class="help-alt">или в Telegram: <a href="https://t.me/'.re($c['telegram']).'" target="_blank" rel="noopener">@'.re($c['telegram']).'</a></p></section>';
 }
 function retail_page_end(string $currency): string {return retail_cart_dialog().retail_help().retail_bootstrap($currency).'<script type="module" src="/retail.js?v=11"></script>';}
 // Kimono size charts (retail/sizes-data.php, sent by the owner): judo, BJJ and karate kimono by category.

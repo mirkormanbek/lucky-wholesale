@@ -16,7 +16,7 @@ file('pricing-settings.json',{categoryMarkupPercent:{default:30,judo:45},russiaS
 const retail=(over={})=>file('retail-settings.json',{categoryMarkupPercent:{default:50,judo:60},manualPriceKzt:{[other.id]:1000},promo:true,availability:{showInStock:true,onOrder:[onOrder.id]},...over});
 retail();
 fs.mkdirSync(path.join(work,'scripts'));const router=path.join(work,'scripts','router.php');
-fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if(preg_match('~^/(link|coaches|sizes|catalog)$~D',$path,$m)){require $r.'/'.$m[1].'.php';return true;}if(preg_match('~^/catalog/([a-z0-9-]+)$~D',$path,$m)){$_GET['cat']=$m[1];require $r.'/index.php';return true;}return false;`);
+fs.writeFileSync(router,`<?php define('LUCKY_LEADS_LOCAL_TEST',true);$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);$r=$_SERVER['DOCUMENT_ROOT'];if($path==='/'){require $r.'/index.php';return true;}if(preg_match('~^/product/([A-Za-z0-9_-]+)/?$~D',$path,$m)){$_GET['slug']=$m[1];require $r.'/product.php';return true;}if($path==='/sitemap.xml'){require $r.'/sitemap.php';return true;}if(preg_match('~^/(link|coaches|sizes|catalog|faq)$~D',$path,$m)){require $r.'/'.$m[1].'.php';return true;}if(preg_match('~^/catalog/([a-z0-9-]+)$~D',$path,$m)){$_GET['cat']=$m[1];require $r.'/index.php';return true;}return false;`);
 let deliveries=[];const telegram=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;deliveries.push(JSON.parse(b));res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,result:{message_id:deliveries.length}}));});
 const get=async u=>{const r=await fetch(origin+u);return {status:r.status,body:await r.text()};};
 const tg='123456789:LOCAL_TEST_PLACEHOLDER_NOT_REAL';
@@ -99,9 +99,10 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  // Size charts: on a judo kimono card (its sizes highlighted), the guide page and the printable PDF.
  assert(pj.includes('data-size-picker')&&pj.includes('id="helpPanel"')&&home.includes('id="helpButton"'),'size picker and help');assert(pj.includes('Рост → размер')&&pj.includes('150–155')&&pj.includes('size-has')&&pj.includes('/media/measure-height.pdf')&&pj.includes('https://wa.me/?text='),'size chart on the judo card');
  assert(!pg.includes('Рост → размер'),'no kimono chart on gloves');
+ {const f=await get('/faq');assert.equal(f.status,200);for(const v of ['"@type":"FAQPage"','Как выбрать размер кимоно?','3–5%','Алматы — 1 день','Kaspi Pay','30 дней','−5%','href="/faq"'])assert(f.body.includes(v),'retail FAQ: '+v);}
  const sz=(await get('/sizes')).body;for(const v of ['Кимоно для дзюдо','Кимоно для BJJ','Кимоно для карате','200–205','A1L','стройное телосложение','95–110','83,5','320','садиться после первых стирок на 3–5%'])assert(sz.includes(v),'sizes page: '+v);
  const pdf=await fetch(origin+'/media/measure-height.pdf');assert.equal(pdf.status,200);assert((await pdf.arrayBuffer()).byteLength>20000,'size PDF');
- assert(map.includes('/sizes')&&map.includes('/coaches'),'sitemap lists the new pages');
+ assert(map.includes('/sizes')&&map.includes('/faq')&&map.includes('/coaches'),'sitemap lists the new pages');
  // Links page: buttons from the config, UTM carried to our sites only, promo button until its date.
  const lp=(await get('/link?utm_source=instagram')).body;
  assert(lp.includes('href="https://luckysport.kz?utm_source=instagram&amp;utm_medium=link"')&&lp.includes('href="https://opt.luckysport.kz?utm_source=instagram&amp;utm_medium=link"'),'utm to our sites');

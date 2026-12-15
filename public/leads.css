@@ -211,3 +211,11 @@
 .cat-landing .cat-page-head p{max-width:820px}
 .cat-landing .cat-tiles{margin:0 0 28px}
 .cat-landing .cat-products{margin:8px 0 28px}
+/* «Частые вопросы» (15.12.2026) */
+.faq-page{max-width:860px}
+.faq-group{margin:28px 0 0}.faq-group h2{margin:0 0 4px}
+.faq-item{border-bottom:1px solid #3a4046}
+.faq-item summary{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:15px 0;font-weight:700;font-size:16px;cursor:pointer;list-style:none}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary::after{content:"+";flex:none;font-size:22px;color:#b7de2c}.faq-item[open] summary::after{content:"−"}
+.faq-item>div{padding:0 0 14px;color:#c3c9cd;line-height:1.5}.faq-item p{margin:0 0 8px}.faq-item a{color:#b7de2c}
