@@ -18,7 +18,7 @@ return [
  'orderDiscounts'=>[['fromRub'=>30000,'percent'=>20],['fromRub'=>50000,'percent'=>25],['fromRub'=>100000,'percent'=>30]],
  'orderDiscountIndividualFromRub'=>200000,
  // Search engine ownership codes (Google Search Console, Yandex Webmaster; public meta tags, not secrets). Empty: no tag.
- 'searchVerification'=>['google'=>'','yandex'=>''],
+ 'searchVerification'=>['google'=>'8c7WL9USsA_l06XsOJ3-XoEyRExwWuNTCt1KreUpME8','yandex'=>'33b9b3c2edbbaf9b'],
  // Public Yandex Metrika counter ID (visible in every page anyway). YANDEX_METRIKA_ID from the environment or private settings overrides it.
  'metrikaId'=>'114719944',
 ];
