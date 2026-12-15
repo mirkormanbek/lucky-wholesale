@@ -14,4 +14,7 @@ $pagination='<nav class="ssr-pagination" aria-label="Страницы катал
 $html=str_replace('<!-- SSR_PAGINATION -->',$pagination,$html);$html=str_replace('<!-- WHOLESALE_TERMS -->','',$html);
 $html=str_replace('<div id="wholesaleTermsMount"></div>','',$html);
 $bootstrap=sf_json(array_merge($data,['currency'=>$currency,'page'=>$page,'pricing'=>['minimumQuantity'=>(int)$config['minimumQuantity'],'dealerQuantity'=>(int)$config['dealerQuantity']]]));$html=sf_dealer_quantity($html);$html=str_replace('<!-- STOREFRONT_BOOTSTRAP -->','<script id="storefrontBootstrap" type="application/json">'.$bootstrap.'</script>',$html);
+// Structured data for search engines (SEO, 15.12.2026): the company and the site.
+$o=$config['origin'];$org=['@context'=>'https://schema.org','@graph'=>[['@type'=>'Organization','@id'=>$o.'/#org','name'=>'Lucky Sport','alternateName'=>'Lucky оптом','url'=>$o.'/','logo'=>$o.'/lucky-logo.svg','sameAs'=>['https://luckysport.kz/','https://t.me/zoneoflucky','https://www.instagram.com/luckysportkz','https://www.wildberries.ru/seller/1270260'],'contactPoint'=>['@type'=>'ContactPoint','telephone'=>'+77066282203','contactType'=>'sales','availableLanguage'=>['ru'],'areaServed'=>['RU','KZ']]],['@type'=>'WebSite','@id'=>$o.'/#site','url'=>$o.'/','name'=>'Lucky оптом','inLanguage'=>'ru','publisher'=>['@id'=>$o.'/#org']]]];
+$html=preg_replace('~</head>~','<script type="application/ld+json">'.sf_json($org).'</script></head>',$html,1);
 echo $html;

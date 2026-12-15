@@ -42,6 +42,8 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
   const one=await fetch(origin+'/catalog/'+links[0]);const body=await one.text();assert.equal(one.status,200);
   assert(body.includes('<link rel="canonical" href="https://luckysport.kz/catalog/'+links[0]+'">')||body.includes('/catalog/'+links[0]+'">'),'own canonical');
   assert(/<h1>[^<]+<\/h1>/.test(body)&&body.includes('data-init-sport="')&&!body.includes('class="hero"'),'category page: h1, filter chosen, no hero');
+  {const cardsHere=(body.match(/class="product-card"/g)||[]).length,cardsAll=((await get('/')).body.match(/class="product-card"/g)||[]).length;assert(cardsHere>0&&cardsHere<cardsAll&&body.includes('data-scoped="'),'category page holds only its own products: '+cardsHere+' of '+cardsAll);
+   assert(body.includes('"@type":"BreadcrumbList"')&&body.includes('"@type":"ItemList"'),'category structured data');}
   assert.equal((await fetch(origin+'/catalog/no-such-cat')).status,404,'unknown category 404');
   const map=await (await fetch(origin+'/sitemap.xml')).text();assert(map.includes('/catalog</loc>')&&map.includes('/catalog/'+links[0]+'</loc>'),'sitemap lists catalog pages');}
  // Retail statistics (13.12.2026): own endpoint, own private file; the wholesale file is untouched; bad events refused.
@@ -151,6 +153,8 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
     const tile=desk.locator('.cat-tile').first();const href=await tile.getAttribute('href');await tile.click();await desk.waitForURL('**'+href);
     const key=href.split('/').pop();const ids=await desk.evaluate(k=>{const b=document.querySelector(`.fp-sub[data-key="${k}"]`);return b&&b.getAttribute('aria-pressed')==='true'?b.dataset.sub.split(' '):null;},key);
     assert(ids,'subcategory chosen on its page');assert(await desk.$$eval('#grid > .product-card',(cs,ids)=>{const v=cs.filter(c=>!c.hidden);return v.length>0&&v.every(c=>c.dataset.cats.split(' ').some(x=>ids.includes(x)));},ids),'only that subcategory shown');
+    {const other=await desk.evaluate(k=>[...document.querySelectorAll('.fp-cat[data-filter]')].map(b=>b.dataset.filter).find(f=>f&&f!==document.getElementById('grid').dataset.initSport),key);
+     if(other){await Promise.all([desk.waitForURL('**/catalog/'+other),desk.locator(`.fp-cat[data-filter="${other}"]`).click()]);assert(await desk.$$eval('#grid > .product-card',(cs,o)=>cs.length>0&&cs.every(c=>c.dataset.cats.split(' ').includes(o)),other),'another sport opens its own page');}}
     await desk.close();}
    {await page.goto(origin+'/catalog');assert(await page.locator('.header-catalog').isVisible(),'catalog button in the phone header');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'catalog page fits the phone');if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'retail-catalog-phone.png')});await page.goBack();}
    await page.locator(`[data-add="${judo.id}"]`).first().click();await page.locator('#toastOpen').click();await page.locator('#cartDialog').waitFor({state:'visible'});

@@ -14,12 +14,15 @@ $colors='';foreach($p['colors'] as $s)$colors.='<button type="button" class="chi
 $schema=['@context'=>'https://schema.org','@type'=>'Product','name'=>$p['title'],'sku'=>$p['article']?:$p['id'],'brand'=>['@type'=>'Brand','name'=>$p['brand']],'description'=>$meta,'image'=>$p['photos'][0]??($c['origin'].'/clover.svg')];
 if($p['price'])$schema['offers']=['@type'=>'Offer','priceCurrency'=>'KZT','price'=>$p['price']['KZT'],'availability'=>$p['onOrder']?'https://schema.org/PreOrder':'https://schema.org/InStock','url'=>$c['origin'].retail_url($p)];
 $badges=($data['showInStock']?($p['onOrder']?'<span class="badge badge-order">Под заказ</span>':'<span class="badge badge-stock">В наличии</span>'):'');
-?><!doctype html><html lang="ru"><head><?=retail_head($p['title'].' — купить в Lucky Sport',$meta,retail_url($p),$p['photos'][0]??'')?><script type="application/ld+json"><?=retail_json($schema)?></script></head><body>
+require_once retail_opt_root().'/catalog-tree.php';$seo=require retail_opt_root().'/catalog-seo.php';$crumbs=[['Главная','/'],['Каталог','/catalog']];
+foreach($p['categoryIds'] as $cid){$f=catalog_tree_find(retail_tree(),(string)$cid);if(!$f)continue;$crumbs[]=[$seo[$f['group']['id']]['name']??$f['group']['name'],'/catalog/'.$f['group']['id']];if($f['sub']&&count($f['group']['subs'])>1)$crumbs[]=[$seo[$f['sub']['key']]['name']??$f['sub']['name'],'/catalog/'.$f['sub']['key']];break;}
+$crumbs[]=[$p['title'],retail_url($p)];$name=retail_product_name($p);$schema['name']=$name;
+?><!doctype html><html lang="ru"><head><?=retail_head($name.' — купить в Алматы, цена | Lucky Sport',$meta,retail_url($p),$p['photos'][0]??'')?><script type="application/ld+json"><?=retail_json($schema)?></script><script type="application/ld+json"><?=retail_json(retail_breadcrumbs($crumbs))?></script></head><body>
 <?=retail_header($currency)?>
 <main class="product-page" data-product="<?=re($p['id'])?>">
-<nav class="breadcrumbs" aria-label="Навигация"><a href="/">Главная</a><span>/</span><a href="/#catalog">Каталог</a><span>/</span><span><?=re($p['title'])?></span></nav>
+<nav class="breadcrumbs" aria-label="Навигация"><?php foreach($crumbs as $i=>[$cn,$cp]):?><?php if($i):?><span>/</span><?php endif;?><?php if($i<count($crumbs)-1):?><a href="<?=re($cp)?>"><?=re($cn)?></a><?php else:?><span><?=re($cn)?></span><?php endif;?><?php endforeach;?></nav>
 <div class="product-layout"><div class="product-gallery"><?=$photos?></div>
-<section class="product-buy"><div class="badges"><?=$badges?></div><p class="product-brand"><?=re($p['brand'])?></p><h1><?=re($p['title'])?></h1><?php if($p['article']!==''):?><p class="muted">Артикул: <?=re($p['article'])?></p><?php endif;?>
+<section class="product-buy"><div class="badges"><?=$badges?></div><p class="product-brand"><?=re($p['brand'])?></p><h1><?=re($name)?></h1><?php if($p['article']!==''):?><p class="muted">Артикул: <?=re($p['article'])?></p><?php endif;?>
 <p class="product-price big"<?=retail_price_attrs($p['price'])?>><?=re(retail_price_text($p['price'],$currency))?></p>
 
 <?php if($sizes):?><div class="option"><p>Размер <span class="muted">— можно выбрать позже</span><?php if(retail_size_kind($p['categoryIds'])!==null):?> · <a href="#sizes">рост → размер</a><?php endif;?></p><div class="chips" data-option="size"><?=$sizes?></div></div><?php endif;?>

@@ -319,3 +319,4 @@ body:has(.toast:not([hidden])) .help-fab{display:none}
 .help-panel .button-whatsapp{margin-top:8px}
 .help-alt{margin:8px 0 0;text-align:center;font-size:13px;color:var(--muted)}.help-alt a{color:var(--ink)}
 @media(max-width:640px){.help-fab{right:12px;bottom:12px;height:44px;padding:0 8px}.help-fab{font-size:0;gap:0}.help-fab span{font-size:16px}.help-panel{right:8px;left:8px;bottom:64px;width:auto}}
+.category-intro{margin:6px 0 0;max-width:720px;color:var(--muted);font-size:15px}
