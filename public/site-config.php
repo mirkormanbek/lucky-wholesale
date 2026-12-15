@@ -17,6 +17,8 @@ return [
  // price per step with that floor. These percents are public; base prices and markups are not.
  'orderDiscounts'=>[['fromRub'=>30000,'percent'=>20],['fromRub'=>50000,'percent'=>25],['fromRub'=>100000,'percent'=>30]],
  'orderDiscountIndividualFromRub'=>200000,
+ // Search engine ownership codes (Google Search Console, Yandex Webmaster; public meta tags, not secrets). Empty: no tag.
+ 'searchVerification'=>['google'=>'','yandex'=>''],
  // Public Yandex Metrika counter ID (visible in every page anyway). YANDEX_METRIKA_ID from the environment or private settings overrides it.
  'metrikaId'=>'114719944',
 ];

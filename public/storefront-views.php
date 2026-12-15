@@ -26,5 +26,10 @@ function sf_dealer_quantity(string $html): string {$c=require __DIR__.'/site-con
 function sf_form(): string {$template=(string)file_get_contents(__DIR__.'/index.html');preg_match('~<!-- LEAD_DIALOG_START -->(.*?)<!-- LEAD_DIALOG_END -->~s',$template,$m);return sf_dealer_quantity($m[1]??'');}
 function sf_meta(string $title,string $description,string $path,string $image='/media/og-wholesale.png',string $type='website'): string {
  $c=require __DIR__.'/site-config.php';$image=storefront_image($image);if(strpos($image,'https://')!==0)$image=$c['origin'].$image;
- return '<title>'.sf_e($title).'</title><meta name="description" content="'.sf_e($description).'"><link rel="canonical" href="'.sf_e($c['origin'].$path).'"><meta property="og:type" content="'.sf_e($type).'"><meta property="og:locale" content="ru_RU"><meta property="og:site_name" content="Lucky — оптом"><meta property="og:title" content="'.sf_e($title).'"><meta property="og:description" content="'.sf_e($description).'"><meta property="og:url" content="'.sf_e($c['origin'].$path).'"><meta property="og:image" content="'.sf_e($image).'"><meta name="twitter:card" content="summary_large_image">';
+ return '<title>'.sf_e($title).'</title><meta name="description" content="'.sf_e($description).'"><link rel="canonical" href="'.sf_e($c['origin'].$path).'"><meta property="og:type" content="'.sf_e($type).'"><meta property="og:locale" content="ru_RU"><meta property="og:site_name" content="Lucky — оптом"><meta property="og:title" content="'.sf_e($title).'"><meta property="og:description" content="'.sf_e($description).'"><meta property="og:url" content="'.sf_e($c['origin'].$path).'"><meta property="og:image" content="'.sf_e($image).'"><meta name="twitter:card" content="summary_large_image">'.sf_search_verification($c);
+}
+// Google Search Console / Yandex Webmaster ownership meta tags from site-config.php (only safe code characters).
+function sf_search_verification(array $c): string {
+ $o='';foreach(['google'=>'google-site-verification','yandex'=>'yandex-verification'] as $k=>$name){$v=(string)($c['searchVerification'][$k]??'');if(preg_match('/^[A-Za-z0-9_-]{6,100}$/D',$v))$o.='<meta name="'.$name.'" content="'.$v.'">';}
+ return $o;
 }
