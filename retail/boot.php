@@ -31,7 +31,13 @@ function retail_bootstrap(string $currency): string {
 
 function retail_head(string $title,string $description,string $path,string $image=''): string {
  $c=rc();$url=$c['origin'].$path;$image=$image?:$c['origin'].'/clover.svg';
- return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=9">';
+ return '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.re($title).'</title><meta name="description" content="'.re($description).'"><link rel="canonical" href="'.re($url).'"><meta property="og:type" content="website"><meta property="og:site_name" content="Lucky Sport"><meta property="og:title" content="'.re($title).'"><meta property="og:description" content="'.re($description).'"><meta property="og:url" content="'.re($url).'"><meta property="og:image" content="'.re($image).'"><meta name="theme-color" content="#f6f6f2"><link rel="icon" href="/clover.svg"><link rel="stylesheet" href="/retail.css?v=9">'.retail_search_verification();
+}
+
+// Google Search Console / Yandex Webmaster ownership meta tags (retail-config.php, only safe code characters).
+function retail_search_verification(): string {
+ $o='';foreach(['google'=>'google-site-verification','yandex'=>'yandex-verification'] as $k=>$name){$v=(string)(rc()['searchVerification'][$k]??'');if(preg_match('/^[A-Za-z0-9_-]{6,100}$/D',$v))$o.='<meta name="'.$name.'" content="'.$v.'">';}
+ return $o;
 }
 
 function retail_header(string $currency): string {
