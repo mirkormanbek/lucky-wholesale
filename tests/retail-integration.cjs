@@ -99,7 +99,7 @@ try{let ready=false;for(let i=0;i<60&&!ready;i++){try{ready=(await fetch(origin+
  // Size charts: on a judo kimono card (its sizes highlighted), the guide page and the printable PDF.
  assert(pj.includes('data-size-picker')&&pj.includes('id="helpPanel"')&&home.includes('id="helpButton"'),'size picker and help');assert(pj.includes('Рост → размер')&&pj.includes('150–155')&&pj.includes('size-has')&&pj.includes('/media/measure-height.pdf')&&pj.includes('https://wa.me/?text='),'size chart on the judo card');
  assert(!pg.includes('Рост → размер'),'no kimono chart on gloves');
- {const f=await get('/faq');assert.equal(f.status,200);for(const v of ['"@type":"FAQPage"','Как выбрать размер кимоно?','3–5%','Алматы — 1 день','Kaspi Pay','30 дней','−5%','href="/faq"'])assert(f.body.includes(v),'retail FAQ: '+v);}
+ {const f=await get('/faq');assert.equal(f.status,200);for(const v of ['"@type":"FAQPage"','Как выбрать размер кимоно?','3–5%','Алматы — 1 день','Kaspi Pay','30 дней','−5%','href="/faq"','Пояс входит в комплект?','/catalog/judo-belts','Ребёнок крупнее или худее'])assert(f.body.includes(v),'retail FAQ: '+v);}
  const sz=(await get('/sizes')).body;for(const v of ['Кимоно для дзюдо','Кимоно для BJJ','Кимоно для карате','200–205','A1L','стройное телосложение','95–110','83,5','320','садиться после первых стирок на 3–5%'])assert(sz.includes(v),'sizes page: '+v);
  const pdf=await fetch(origin+'/media/measure-height.pdf');assert.equal(pdf.status,200);assert((await pdf.arrayBuffer()).byteLength>20000,'size PDF');
  assert(map.includes('/sizes')&&map.includes('/faq')&&map.includes('/coaches'),'sitemap lists the new pages');
